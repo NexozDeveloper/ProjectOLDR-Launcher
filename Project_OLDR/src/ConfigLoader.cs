@@ -40,7 +40,7 @@ namespace ProjectOLDR
 
                 try
                 {
-                    string secretKey = "Hideforpublicrepo"; 
+                    string secretKey = "YourKeyBrada"; // yes read
 
                     string decryptedXml;
                     if (rawContent.StartsWith("<?xml"))
