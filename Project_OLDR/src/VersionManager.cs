@@ -354,7 +354,7 @@ namespace ProjectOLDR
             string binary = LocateArchiver(out bool isSevenZip);
             if (string.IsNullOrEmpty(binary))
             {
-                throw new Exception("Install WinRAR, UnRAR or 7-Zip to extract this version."); // 7-Zip Better buddy
+                throw new Exception("Install WinRAR, UnRAR or 7-Zip to extract this version.");
             }
 
             string passwordArgument = string.IsNullOrWhiteSpace(password) ? "" : "-p\"" + password + "\"";
