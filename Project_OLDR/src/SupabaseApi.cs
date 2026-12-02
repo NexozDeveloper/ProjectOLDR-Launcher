@@ -583,7 +583,6 @@ namespace ProjectOLDR
 
                             Version latestVer = NormalizeVersion(tag);
                             Version curVer = NormalizeVersion(currentVersionStr);
-
                             bool hasUpdate = latestVer > curVer;
 
                             var outData = new
@@ -605,6 +604,62 @@ namespace ProjectOLDR
 
             return ApiResult.Fail("No releases found.");
         }
+
+        // ── Announcements ────────────────────────────────────────────────────
+
+        public static async Task<List<AnnouncementItem>> GetAnnouncementsAsync()
+        {
+            try
+            {
+                string url = "rest/v1/announcements?select=*&order=created_at.desc";
+                using (HttpResponseMessage response = await Client.GetAsync(url))
+                {
+                    if (response.IsSuccessStatusCode)
+                    {
+                        string body = await response.Content.ReadAsStringAsync();
+                        return JsonConvert.DeserializeObject<List<AnnouncementItem>>(body) ?? new List<AnnouncementItem>();
+                    }
+                }
+            }
+            catch { }
+            return new List<AnnouncementItem>();
+        }
+
+        // ── Votes ────────────────────────────────────────────────────────────
+
+        public static async Task<List<VotePoll>> GetVotesAsync(string username)
+        {
+            try
+            {
+                string url = "rest/v1/rpc/get_vote_polls";
+                var payload = new { p_username = username == null ? "" : username.Trim() };
+                string json = JsonConvert.SerializeObject(payload);
+                using (var content = new StringContent(json, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage response = await Client.PostAsync(url, content))
+                {
+                    if (response.IsSuccessStatusCode)
+                    {
+                        string body = await response.Content.ReadAsStringAsync();
+                        return JsonConvert.DeserializeObject<List<VotePoll>>(body) ?? new List<VotePoll>();
+                    }
+                }
+            }
+            catch { }
+            return new List<VotePoll>();
+        }
+
+        public static async Task<ApiResult> CastVoteAsync(string username, string password, string pollId, int optionIndex)
+        {
+            return await CallRpcAsync("cast_vote", new
+            {
+                p_username = username == null ? "" : username.Trim(),
+                p_password = password ?? "",
+                p_poll_id = pollId ?? "",
+                p_option_index = optionIndex
+            });
+        }
+
+        // ── Privé ────────────────────────────────────────────────────────────
 
         private static Version NormalizeVersion(string raw)
         {
@@ -663,9 +718,7 @@ namespace ProjectOLDR
                 if (!string.IsNullOrWhiteSpace(code))
                     return "Supabase error (" + code + ").";
             }
-            catch
-            {
-            }
+            catch { }
 
             return "Error (HTTP " + statusCode + ").";
         }
