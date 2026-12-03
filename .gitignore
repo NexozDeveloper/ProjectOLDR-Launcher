@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+signed/
+.vs/
+*.user
+*.suo
+*.log
+supabase_admin_update.sql
+supabase_setup.sql

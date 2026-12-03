@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<configuration>
+  <appSettings>
+    <add key="SupabaseUrl" value="https://sjipecizslsqxmvaedzi.supabase.co" />
+    <add key="SupabaseKey" value="sb_publishable_ieEma6dFPeri4YO2-soPvg_IJvhFB9S" />
+    <add key="AdminUsernames" value="Nexoz;ryze" />
+  </appSettings>
+</configuration>

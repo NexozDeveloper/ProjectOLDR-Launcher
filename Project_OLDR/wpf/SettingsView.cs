@@ -1,0 +1,436 @@
+using System;
+using System.Linq;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace ProjectOLDR.Wpf
+{
+    public sealed class SettingsView : View
+    {
+        private readonly ShellView shell;
+        private readonly AvatarView avatarPreview;
+        private readonly Field nameField;
+        private readonly Field bioField;
+        private readonly TextBlock profileStatus;
+        private readonly FxButton saveButton;
+        private Segmented baseSelector;
+        private readonly System.Collections.Generic.List<Swatch> swatches = new System.Collections.Generic.List<Swatch>();
+        private readonly Field customField;
+        private readonly TextBlock updateStatus;
+        private string pendingAvatar = "";
+        private bool avatarChanged;
+
+        public SettingsView(ShellView shell)
+        {
+            this.shell = shell;
+            UiSettings settings = UiSettings.Current;
+
+            StackPanel page = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 8, 24) };
+
+            StackPanel profileBody = new StackPanel();
+            profileBody.Children.Add(Ui.Header("Profile", "How other players see you across the launcher."));
+            Grid top = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            avatarPreview = new AvatarView(88);
+            avatarPreview.SetProfile(shell.Profile);
+            top.Children.Add(avatarPreview);
+            StackPanel photoButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0) };
+            Grid.SetColumn(photoButtons, 1);
+            FxButton change = new FxButton("Change photo", "image", BtnKind.Secondary, 42);
+            FxButton remove = new FxButton("Remove", "trash", BtnKind.Ghost, 42, "TextDim") { Margin = new Thickness(10, 0, 0, 0) };
+            change.Click += b => PickPhoto();
+            remove.Click += b =>
+            {
+                pendingAvatar = "";
+                avatarChanged = true;
+                avatarPreview.SetData("", Initial());
+                SetProfileStatus("Photo removed. Save to apply.", "TextMute");
+            };
+            photoButtons.Children.Add(change);
+            photoButtons.Children.Add(remove);
+            top.Children.Add(photoButtons);
+            profileBody.Children.Add(top);
+
+            profileBody.Children.Add(Label("DISPLAY NAME", 20));
+            nameField = new Field("user", "Display name");
+            nameField.Limit(32);
+            nameField.Value = shell.Profile.DisplayName ?? "";
+            nameField.Margin = new Thickness(0, 8, 0, 0);
+            profileBody.Children.Add(nameField);
+
+            profileBody.Children.Add(Label("BIO", 16));
+            bioField = new Field(null, "Tell people about yourself", false, 96, true);
+            bioField.Limit(160);
+            bioField.Value = shell.Profile.Bio ?? "";
+            bioField.Margin = new Thickness(0, 8, 0, 0);
+            profileBody.Children.Add(bioField);
+
+            StackPanel saveRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
+            saveButton = new FxButton("Save changes", "check", BtnKind.Primary, 44);
+            saveButton.Click += b => SaveProfile();
+            profileStatus = Ui.Text("", 12.5, FontWeights.Medium, "TextMute");
+            profileStatus.Margin = new Thickness(16, 0, 0, 0);
+            profileStatus.VerticalAlignment = VerticalAlignment.Center;
+            saveRow.Children.Add(saveButton);
+            saveRow.Children.Add(profileStatus);
+            profileBody.Children.Add(saveRow);
+            page.Children.Add(Section(profileBody));
+
+            StackPanel appearance = new StackPanel();
+            appearance.Children.Add(Ui.Header("Appearance", "Pick a base and an accent color. Changes apply instantly."));
+            appearance.Children.Add(Label("THEME PRESETS", 16));
+            WrapPanel presetPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            foreach (string[] preset in Theme.Presets)
+            {
+                string[] chosen = preset;
+                FxButton presetButton = new FxButton(preset[0], null, BtnKind.Secondary, 38) { Margin = new Thickness(0, 0, 10, 10) };
+                presetButton.Click += b => ApplyPreset(chosen[1], chosen[2]);
+                presetPanel.Children.Add(presetButton);
+            }
+            appearance.Children.Add(presetPanel);
+
+            appearance.Children.Add(Label("BASE THEME", 12));
+            string[] baseLabels = Theme.BaseThemes.Select(t => t[0]).ToArray();
+            string[] baseValues = Theme.BaseThemes.Select(t => t[1]).ToArray();
+            baseSelector = new Segmented(baseLabels, baseValues, settings.BaseTheme, value =>
+            {
+                UiSettings.Current.BaseTheme = value;
+                ApplyTheme();
+            }, 34, 12.5);
+            baseSelector.Margin = new Thickness(0, 10, 0, 0);
+            appearance.Children.Add(baseSelector);
+
+            appearance.Children.Add(Label("ACCENT COLOR", 22));
+            WrapPanel swatchPanel = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            foreach (string[] preset in Theme.AccentPresets)
+            {
+                Swatch swatch = new Swatch(preset[1], preset[0]) { Margin = new Thickness(0, 0, 12, 8) };
+                swatch.Picked += s => SetAccent(s.Hex);
+                swatches.Add(swatch);
+                swatchPanel.Children.Add(swatch);
+            }
+            appearance.Children.Add(swatchPanel);
+
+            StackPanel customRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            customField = new Field("palette", "#RRGGBB", false, 44) { Width = 200 };
+            customField.Submit += ApplyCustom;
+            FxButton apply = new FxButton("Apply", null, BtnKind.Secondary, 44) { Margin = new Thickness(10, 0, 0, 0) };
+            apply.Click += b => ApplyCustom();
+            customRow.Children.Add(customField);
+            customRow.Children.Add(apply);
+            appearance.Children.Add(customRow);
+            MarkSwatches(false);
+            page.Children.Add(Section(appearance));
+
+            StackPanel motion = new StackPanel();
+            motion.Children.Add(Ui.Header("Motion and effects", "Tune animations to your taste or your hardware."));
+            motion.Children.Add(Row("Animations", "Transitions, hover motion and reveal effects.", Toggle(settings.Animations, v =>
+            {
+                UiSettings.Current.Animations = v;
+                SaveAndRefresh();
+            })));
+            motion.Children.Add(Row("Cursor glow", "Cards and buttons light up around your cursor.", Toggle(settings.CursorGlow, v =>
+            {
+                UiSettings.Current.CursorGlow = v;
+                SaveAndRefresh();
+            })));
+            motion.Children.Add(Row("Animated background", "Soft moving light that follows your cursor.", Toggle(settings.Aurora, v =>
+            {
+                UiSettings.Current.Aurora = v;
+                SaveAndRefresh();
+            })));
+            page.Children.Add(Section(motion));
+
+            StackPanel launcher = new StackPanel();
+            launcher.Children.Add(Ui.Header("Launcher", "Defaults and local data."));
+            Segmented quality = new Segmented(
+                new string[] { "Original", "Max", "Ultra" },
+                new string[] { "OriginalQuality", "MaxQuality", "UltraPerformance" },
+                settings.DefaultQuality,
+                value =>
+                {
+                    UiSettings.Current.DefaultQuality = value;
+                    UiSettings.Current.Save();
+                },
+                34, 12.5);
+            launcher.Children.Add(Row("Default quality", "Used for versions you have not configured yet.", quality));
+            FxButton openFolder = new FxButton("Open folder", "folder", BtnKind.Secondary, 42);
+            openFolder.Click += b => OpenDataFolder();
+            launcher.Children.Add(Row("Game data", "Where versions are installed on this device.", openFolder));
+            FxButton forget = new FxButton("Forget login", "lock", BtnKind.Secondary, 42);
+            forget.Click += b =>
+            {
+                CredentialStore.Clear();
+                Toasts.Show("Saved login removed from this device.");
+            };
+            launcher.Children.Add(Row("Saved login", "Remove the credentials stored on this device.", forget));
+            page.Children.Add(Section(launcher));
+
+            StackPanel about = new StackPanel();
+            about.Children.Add(Ui.Header("About and updates", "Project OLDR Launcher " + Updater.GetCurrentVersionString()));
+            FxButton check = new FxButton("Check for updates", "refresh", BtnKind.Secondary, 42);
+            updateStatus = Ui.Text("", 12.5, FontWeights.Medium, "TextMute");
+            updateStatus.Margin = new Thickness(0, 12, 0, 0);
+            check.Click += async b => await CheckUpdateAsync(check);
+            about.Children.Add(Row("Updates", "Download the newest launcher release.", check));
+            about.Children.Add(updateStatus);
+            page.Children.Add(Section(about));
+
+            StackPanel account = new StackPanel();
+            account.Children.Add(Ui.Header("Account", "Signed in as @" + shell.Username));
+            FxButton signOut = new FxButton("Sign out", "logout", BtnKind.Danger, 42);
+            signOut.Click += b => shell.Window.SignOut();
+            account.Children.Add(Row("Session", "Leave the library and return to the login screen.", signOut));
+            page.Children.Add(Section(account));
+
+            ScrollViewer scroller = Ui.Scroller(page);
+            scroller.Padding = new Thickness(0, 0, 6, 0);
+            Children.Add(scroller);
+
+            shell.ProfileChanged += () =>
+            {
+                if (!avatarChanged) avatarPreview.SetProfile(shell.Profile);
+            };
+        }
+
+        private static GlowSurface Section(UIElement content)
+        {
+            return new GlowSurface { Radius = 22, Padding = new Thickness(26), Margin = new Thickness(0, 0, 0, 16), GlowSize = 420, Child = content };
+        }
+
+        private static TextBlock Label(string text, double top)
+        {
+            TextBlock label = Ui.Text(text, 11, FontWeights.SemiBold, "TextMute");
+            label.Margin = new Thickness(0, top, 0, 0);
+            return label;
+        }
+
+        private static Grid Row(string title, string description, FrameworkElement control)
+        {
+            Grid grid = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
+            text.Children.Add(Ui.Text(title, 14, FontWeights.SemiBold, "Text"));
+            TextBlock desc = Ui.Text(description, 12.5, FontWeights.Normal, "TextMute");
+            desc.Margin = new Thickness(0, 2, 0, 0);
+            desc.TextWrapping = TextWrapping.Wrap;
+            text.Children.Add(desc);
+            grid.Children.Add(text);
+            control.VerticalAlignment = VerticalAlignment.Center;
+            control.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(control, 1);
+            grid.Children.Add(control);
+            return grid;
+        }
+
+        private static FxSwitch Toggle(bool initial, Action<bool> changed)
+        {
+            FxSwitch toggle = new FxSwitch(initial);
+            toggle.Toggled += changed;
+            return toggle;
+        }
+
+        private string Initial()
+        {
+            string name = shell.Profile.DisplayLabel;
+            return string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
+        }
+
+        private void SetProfileStatus(string text, string key)
+        {
+            profileStatus.Text = text;
+            Ui.Tint(profileStatus, key);
+        }
+
+        private void ApplyPreset(string baseName, string accent)
+        {
+            UiSettings.Current.BaseTheme = baseName;
+            UiSettings.Current.Accent = accent;
+            baseSelector.Select(baseName, true);
+            MarkSwatches(true);
+            ApplyTheme();
+        }
+
+        private void ApplyTheme()
+        {
+            UiSettings.Current.Save();
+            Theme.Apply(UiSettings.Current, true);
+            shell.Window.Aurora.Refresh();
+        }
+
+        private void SaveAndRefresh()
+        {
+            UiSettings.Current.Save();
+            shell.Window.Aurora.Refresh();
+        }
+
+        private void SetAccent(string hex)
+        {
+            UiSettings.Current.Accent = hex;
+            MarkSwatches(true);
+            ApplyTheme();
+        }
+
+        private void MarkSwatches(bool animate)
+        {
+            Color current = Theme.Parse(UiSettings.Current.Accent, Theme.AccentColor);
+            foreach (Swatch swatch in swatches)
+            {
+                bool on = Theme.Parse(swatch.Hex, Colors.Black) == current;
+                swatch.Mark(on, animate);
+            }
+        }
+
+        private void ApplyCustom()
+        {
+            string hex = customField.Value.Trim();
+            if (!hex.StartsWith("#")) hex = "#" + hex;
+            if (hex.Length != 7)
+            {
+                Toasts.Show("Use a color like #8B5CF6.", false);
+                return;
+            }
+            try
+            {
+                ColorConverter.ConvertFromString(hex);
+            }
+            catch
+            {
+                Toasts.Show("That color is not valid.", false);
+                return;
+            }
+            SetAccent(hex.ToUpperInvariant());
+        }
+
+        private void OpenDataFolder()
+        {
+            try
+            {
+                string path = VersionManager.RootFolder;
+                Directory.CreateDirectory(path);
+                Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Toasts.Show(ex.Message, false);
+            }
+        }
+
+        private async System.Threading.Tasks.Task CheckUpdateAsync(FxButton button)
+        {
+            button.IsEnabled = false;
+            updateStatus.Text = "Checking for updates...";
+            Ui.Tint(updateStatus, "TextMute");
+            try
+            {
+                UpdateInfo info = await Updater.CheckAsync();
+                if (info != null && info.HasUpdate)
+                {
+                    updateStatus.Text = "Release " + info.Tag + " is available.";
+                    Ui.Tint(updateStatus, "Warn");
+                    shell.Window.ShowUpdate(info);
+                }
+                else if (info != null && !string.IsNullOrEmpty(info.Error))
+                {
+                    updateStatus.Text = "Could not check: " + info.Error;
+                    Ui.Tint(updateStatus, "Danger");
+                }
+                else
+                {
+                    updateStatus.Text = "You are up to date.";
+                    Ui.Tint(updateStatus, "Success");
+                }
+            }
+            catch (Exception ex)
+            {
+                updateStatus.Text = "Could not check: " + ex.Message;
+                Ui.Tint(updateStatus, "Danger");
+            }
+            button.IsEnabled = true;
+        }
+
+        private void PickPhoto()
+        {
+            Microsoft.Win32.OpenFileDialog dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp|All files|*.*"
+            };
+            if (dialog.ShowDialog(shell.Window) != true) return;
+            try
+            {
+                pendingAvatar = CreateAvatarData(dialog.FileName);
+                avatarChanged = true;
+                avatarPreview.SetData(pendingAvatar, Initial());
+                SetProfileStatus("Photo ready. Save to apply.", "TextMute");
+            }
+            catch (Exception ex)
+            {
+                SetProfileStatus(ex.Message, "Danger");
+            }
+        }
+
+        private static string CreateAvatarData(string path)
+        {
+            BitmapImage source = new BitmapImage();
+            source.BeginInit();
+            source.CacheOption = BitmapCacheOption.OnLoad;
+            source.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            source.UriSource = new Uri(path);
+            source.EndInit();
+
+            if (source.PixelWidth > 8000 || source.PixelHeight > 8000)
+                throw new InvalidOperationException("Image dimensions are too large.");
+
+            int side = Math.Min(source.PixelWidth, source.PixelHeight);
+            CroppedBitmap crop = new CroppedBitmap(source, new Int32Rect((source.PixelWidth - side) / 2, (source.PixelHeight - side) / 2, side, side));
+            double scale = 192.0 / side;
+            TransformedBitmap scaled = new TransformedBitmap(crop, new ScaleTransform(scale, scale));
+
+            PngBitmapEncoder encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(scaled));
+            using (MemoryStream stream = new MemoryStream())
+            {
+                encoder.Save(stream);
+                byte[] bytes = stream.ToArray();
+                if (bytes.Length > 512L * 1024L)
+                    throw new InvalidOperationException("Image is too large after processing.");
+                return "data:image/png;base64," + Convert.ToBase64String(bytes);
+            }
+        }
+
+        private async void SaveProfile()
+        {
+            string displayName = nameField.Value.Trim();
+            string bio = bioField.Value.Trim();
+            LauncherProfile updated = new LauncherProfile
+            {
+                Username = shell.Username,
+                DisplayName = displayName,
+                Bio = bio,
+                AvatarData = avatarChanged ? pendingAvatar : (shell.Profile == null ? "" : shell.Profile.AvatarData)
+            };
+
+            saveButton.IsEnabled = false;
+            SetProfileStatus("Saving...", "Warn");
+            ProfileSaveResult result = await ProfileStore.SaveAsync(updated, shell.Password);
+            saveButton.IsEnabled = true;
+
+            if (!result.Success)
+            {
+                SetProfileStatus(result.Message, "Danger");
+                return;
+            }
+
+            avatarChanged = false;
+            SetProfileStatus(result.Message, result.Synced ? "Success" : "Warn");
+            Toasts.Show(result.Message, result.Synced);
+            await shell.RefreshProfileAsync();
+        }
+    }
+}
