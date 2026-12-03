@@ -29,7 +29,7 @@ namespace ProjectOLDR
 
             if (resourceName == null)
             {
-                MessageBox.Show("Erreur : EmbeddedConfig.xml not found in resources !");
+                MessageBox.Show("EmbeddedConfig.xml was not found in the application resources.");
                 return;
             }
 
@@ -40,7 +40,7 @@ namespace ProjectOLDR
 
                 try
                 {
-                    string secretKey = "YourKeyBrada"; // yes read
+                    string secretKey = "YourKeyBrada";
 
                     string decryptedXml;
                     if (rawContent.StartsWith("<?xml"))

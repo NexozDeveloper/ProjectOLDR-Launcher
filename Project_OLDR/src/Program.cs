@@ -1,75 +1,115 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Windows.Forms;
 
 namespace ProjectOLDR
 {
     internal static class Program
     {
+        private const string ApplicationFolderName = "Nexoz";
+        private const string ExecutableName = "ProjectOLDR.exe";
+
         [STAThread]
-        static void Main()
+        private static void Main()
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string targetFolder = Path.Combine(appData, "Nexoz");
-            string targetExe = Path.Combine(targetFolder, "ProjectOLDR.exe");
-            string currentExe = Process.GetCurrentProcess().MainModule.FileName;
+            try
+            {
+                string currentExecutable = Environment.ProcessPath;
 
-            if (!string.Equals(currentExe, targetExe, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(currentExecutable))
+                {
+                    throw new InvalidOperationException("The application executable path could not be determined.");
+                }
+
+                currentExecutable = Path.GetFullPath(currentExecutable);
+
+                string applicationData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                string installationFolder = Path.Combine(applicationData, ApplicationFolderName);
+                string installedExecutable = Path.Combine(installationFolder, ExecutableName);
+
+                if (!string.Equals(currentExecutable, installedExecutable, StringComparison.OrdinalIgnoreCase))
+                {
+                    InstallAndRestart(currentExecutable, installationFolder, installedExecutable);
+                    return;
+                }
+
+                ProjectOLDR.Wpf.AppHost.Run();
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(
+                    exception.ToString(),
+                    "Project OLDR - Startup Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private static void InstallAndRestart(string sourceExecutable, string installationFolder, string destinationExecutable)
+        {
+            Directory.CreateDirectory(installationFolder);
+            StopRunningInstances(destinationExecutable);
+            File.Copy(sourceExecutable, destinationExecutable, true);
+
+            CreateDesktopShortcut(destinationExecutable);
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = destinationExecutable,
+                WorkingDirectory = installationFolder,
+                UseShellExecute = true
+            });
+        }
+
+        private static void StopRunningInstances(string executablePath)
+        {
+            string processName = Path.GetFileNameWithoutExtension(executablePath);
+            int currentId = Process.GetCurrentProcess().Id;
+
+            foreach (Process process in Process.GetProcessesByName(processName))
             {
                 try
                 {
-                    Directory.CreateDirectory(targetFolder);
+                    if (process.Id == currentId) continue;
 
-                    File.Copy(currentExe, targetExe, true);
+                    string path = process.MainModule.FileName;
+                    if (!string.Equals(path, executablePath, StringComparison.OrdinalIgnoreCase)) continue;
 
-                    CreateShortcut(targetExe);
-
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = targetExe,
-                        UseShellExecute = true
-                    });
-
-                    return;
+                    process.Kill();
+                    process.WaitForExit(5000);
                 }
-                catch (Exception ex)
+                catch
                 {
-                    MessageBox.Show("Error during automatic installation : " + ex.Message,
-                                    "Project OLDR",
-                                    MessageBoxButtons.OK,
-                                    MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    process.Dispose();
                 }
             }
-
-            Application.Run(new MainForm());
         }
 
-        private static void CreateShortcut(string targetPath)
+        private static void CreateDesktopShortcut(string targetExecutable)
         {
-            try
-            {
-                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string shortcutPath = Path.Combine(desktop, "Project OLDR.lnk");
+            string desktopFolder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string shortcutPath = Path.Combine(desktopFolder, "Project OLDR.lnk");
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
 
-                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-                if (shellType != null)
-                {
-                    dynamic shell = Activator.CreateInstance(shellType);
-                    var shortcut = shell.CreateShortcut(shortcutPath);
-                    shortcut.TargetPath = targetPath;
-                    shortcut.WorkingDirectory = Path.GetDirectoryName(targetPath);
-                    shortcut.Description = "Project OLDR Launcher";
-                    shortcut.Save();
-                }
-            }
-            catch
+            if (shellType == null)
             {
+                return;
             }
+
+            dynamic shell = Activator.CreateInstance(shellType);
+            dynamic shortcut = shell.CreateShortcut(shortcutPath);
+            shortcut.TargetPath = targetExecutable;
+            shortcut.WorkingDirectory = Path.GetDirectoryName(targetExecutable);
+            shortcut.Description = "Project OLDR Launcher";
+            shortcut.IconLocation = targetExecutable + ",0";
+            shortcut.Save();
         }
     }
 }

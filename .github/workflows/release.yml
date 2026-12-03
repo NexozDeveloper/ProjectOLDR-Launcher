@@ -52,3 +52,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ./signed/ProjectOLDR.exe
+          body_path: RELEASE_NOTES.md

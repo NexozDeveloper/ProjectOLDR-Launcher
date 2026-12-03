@@ -114,10 +114,21 @@ namespace ProjectOLDR
             }
         }
 
+        private const string SetupHint = "The database needs supabase_admin_update.sql. Run it once in the Supabase SQL editor.";
+
+        private static ApiResult WithSetupHint(ApiResult result)
+        {
+            if (result.Success) return result;
+            if (result.Message != null && result.Message.IndexOf("Could not find the function", StringComparison.OrdinalIgnoreCase) >= 0)
+                return ApiResult.Fail(SetupHint);
+            return result;
+        }
+
         public static async Task<ApiResult> SaveVersionAsync(AdminSession session, GameVersion version)
         {
             string id = string.IsNullOrWhiteSpace(version.Id) ? null : version.Id.Trim();
-            return await CallRpcAsync("admin_save_version", new
+            string image = version.ImageData == null ? "" : version.ImageData;
+            ApiResult result = await CallRpcAsync("admin_save_version", new
             {
                 p_username = session.Username,
                 p_password = session.Password,
@@ -130,8 +141,72 @@ namespace ProjectOLDR
                 p_notes = version.Notes == null ? "" : version.Notes.Trim(),
                 p_color_accent = string.IsNullOrWhiteSpace(version.ColorAccent) ? "#FFFFFF" : version.ColorAccent.Trim(),
                 p_is_active = version.IsActive,
-                p_sort_order = version.SortOrder
+                p_sort_order = version.SortOrder,
+                p_image_url = image
             });
+
+            if (!result.Success && result.Message != null && result.Message.IndexOf("Could not find the function", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (image.Length > 0) return ApiResult.Fail(SetupHint);
+                return await CallRpcAsync("admin_save_version", new
+                {
+                    p_username = session.Username,
+                    p_password = session.Password,
+                    p_id = id,
+                    p_name = version.Name.Trim(),
+                    p_version_tag = version.VersionTag.Trim(),
+                    p_download_url = version.DownloadUrl.Trim(),
+                    p_file_name = version.FileName == null ? "" : version.FileName.Trim(),
+                    p_archive_password = version.ArchivePassword == null ? "" : version.ArchivePassword.Trim(),
+                    p_notes = version.Notes == null ? "" : version.Notes.Trim(),
+                    p_color_accent = string.IsNullOrWhiteSpace(version.ColorAccent) ? "#FFFFFF" : version.ColorAccent.Trim(),
+                    p_is_active = version.IsActive,
+                    p_sort_order = version.SortOrder
+                });
+            }
+            return result;
+        }
+
+        public static async Task<ApiResult> SaveAnnouncementAsync(AdminSession session, string title, string body)
+        {
+            return WithSetupHint(await CallRpcAsync("admin_save_announcement", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_title = title.Trim(),
+                p_body = body.Trim()
+            }));
+        }
+
+        public static async Task<ApiResult> DeleteAnnouncementAsync(AdminSession session, string id)
+        {
+            return WithSetupHint(await CallRpcAsync("admin_delete_announcement", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_id = id
+            }));
+        }
+
+        public static async Task<ApiResult> CreatePollAsync(AdminSession session, string question, List<string> options)
+        {
+            return WithSetupHint(await CallRpcAsync("admin_create_poll", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_question = question.Trim(),
+                p_options = options.ToArray()
+            }));
+        }
+
+        public static async Task<ApiResult> DeletePollAsync(AdminSession session, string id)
+        {
+            return WithSetupHint(await CallRpcAsync("admin_delete_poll", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_id = id
+            }));
         }
 
         public static async Task<ApiResult> DeleteVersionAsync(AdminSession session, string id)
@@ -605,7 +680,6 @@ namespace ProjectOLDR
             return ApiResult.Fail("No releases found.");
         }
 
-        // ── Announcements ────────────────────────────────────────────────────
 
         public static async Task<List<AnnouncementItem>> GetAnnouncementsAsync()
         {
@@ -625,7 +699,6 @@ namespace ProjectOLDR
             return new List<AnnouncementItem>();
         }
 
-        // ── Votes ────────────────────────────────────────────────────────────
 
         public static async Task<List<VotePoll>> GetVotesAsync(string username)
         {
@@ -659,7 +732,6 @@ namespace ProjectOLDR
             });
         }
 
-        // ── Privé ────────────────────────────────────────────────────────────
 
         private static Version NormalizeVersion(string raw)
         {

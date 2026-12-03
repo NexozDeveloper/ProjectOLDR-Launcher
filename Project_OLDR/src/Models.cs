@@ -31,6 +31,9 @@ namespace ProjectOLDR
         [JsonProperty("color_accent")]
         public string ColorAccent { get; set; } = "#FFFFFF";
 
+        [JsonProperty("image_url")]
+        public string ImageData { get; set; } = "";
+
         [JsonProperty("is_active")]
         public bool IsActive { get; set; } = true;
 
@@ -58,6 +61,7 @@ namespace ProjectOLDR
                 ArchivePassword = ArchivePassword,
                 Notes = Notes,
                 ColorAccent = ColorAccent,
+                ImageData = ImageData,
                 IsActive = IsActive,
                 SortOrder = SortOrder
             };
