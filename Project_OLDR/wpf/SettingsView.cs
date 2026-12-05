@@ -58,14 +58,14 @@ namespace ProjectOLDR.Wpf
 
             profileBody.Children.Add(Label("DISPLAY NAME", 20));
             nameField = new Field("user", "Display name");
-            nameField.Limit(32);
+            nameField.Limit(20);
             nameField.Value = shell.Profile.DisplayName ?? "";
             nameField.Margin = new Thickness(0, 8, 0, 0);
             profileBody.Children.Add(nameField);
 
             profileBody.Children.Add(Label("BIO", 16));
             bioField = new Field(null, "Tell people about yourself", false, 96, true);
-            bioField.Limit(160);
+            bioField.Limit(200);
             bioField.Value = shell.Profile.Bio ?? "";
             bioField.Margin = new Thickness(0, 8, 0, 0);
             profileBody.Children.Add(bioField);
@@ -362,6 +362,14 @@ namespace ProjectOLDR.Wpf
                 Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp|All files|*.*"
             };
             if (dialog.ShowDialog(shell.Window) != true) return;
+            long fileSize = new FileInfo(dialog.FileName).Length;
+            if (fileSize > 3L * 1024L * 1024L)
+            {
+                string message = "You can't put your image because your image needs to be under 3 MB and your image is " + Ui.FormatSize(fileSize) + ".";
+                SetProfileStatus(message, "Danger");
+                Toasts.Show(message, false);
+                return;
+            }
             try
             {
                 pendingAvatar = CreateAvatarData(dialog.FileName);

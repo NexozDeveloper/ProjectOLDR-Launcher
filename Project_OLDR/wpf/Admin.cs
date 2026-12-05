@@ -434,7 +434,7 @@ namespace ProjectOLDR.Wpf
 
         private void ShowEditor(GameVersion existing)
         {
-            GameVersion draft = existing == null ? new GameVersion { ColorAccent = "#8B5CF6" } : existing.Clone();
+            GameVersion draft = existing == null ? new GameVersion { ColorAccent = "#8B5CF6", HasQuality = false } : existing.Clone();
             string imageData = draft.ImageData ?? "";
 
             Grid overlay = new Grid { Background = new SolidColorBrush(AdminUi.DimColor) };
@@ -563,6 +563,22 @@ namespace ProjectOLDR.Wpf
             activeRow.Children.Add(activeSwitch);
             form.Children.Add(activeRow);
 
+            Grid qualityRow = new Grid { Margin = new Thickness(0, 14, 0, 4) };
+            qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel qualityText = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+            qualityText.Children.Add(Ui.Text("Quality selector (optional)", 14, FontWeights.SemiBold, "Text"));
+            TextBlock qualityHint = Ui.Text("Shows Original, Max and Ultra on the card. Leave it off if the game has a single executable.", 12, FontWeights.Normal, "TextMute");
+            qualityHint.TextWrapping = TextWrapping.Wrap;
+            qualityText.Children.Add(qualityHint);
+            qualityRow.Children.Add(qualityText);
+            bool hasQuality = draft.HasQuality;
+            FxSwitch qualitySwitch = new FxSwitch(hasQuality);
+            qualitySwitch.Toggled += value => hasQuality = value;
+            Grid.SetColumn(qualitySwitch, 1);
+            qualityRow.Children.Add(qualitySwitch);
+            form.Children.Add(qualityRow);
+
             ScrollViewer scroller = Ui.Scroller(form);
             Grid.SetRow(scroller, 1);
             layout.Children.Add(scroller);
@@ -601,6 +617,7 @@ namespace ProjectOLDR.Wpf
                 draft.SortOrder = sortOrder;
                 draft.IsActive = active;
                 draft.ImageData = imageData;
+                draft.HasQuality = hasQuality;
 
                 save.IsEnabled = false;
                 ApiResult result = await SupabaseApi.SaveVersionAsync(session, draft);

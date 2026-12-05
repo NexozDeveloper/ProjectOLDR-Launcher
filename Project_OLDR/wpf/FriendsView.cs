@@ -122,6 +122,7 @@ namespace ProjectOLDR.Wpf
             try
             {
                 await SupabaseApi.UpdatePresenceAsync(shell.Username);
+                await SupabaseApi.RefreshOwnersAsync();
                 ApiResult result = await SupabaseApi.GetFriendsDataAsync(shell.Username);
                 if (!result.Success)
                 {
@@ -242,7 +243,7 @@ namespace ProjectOLDR.Wpf
 
             StackPanel names = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(names, 1);
-            names.Children.Add(Ui.Text(profile.DisplayLabel, 14.5, FontWeights.SemiBold, "Text"));
+            names.Children.Add(Ui.NameRow(profile.DisplayLabel, name, 14.5, FontWeights.SemiBold));
             string sub = isFriend ? (online ? "Online now" : "Offline") : "@" + name;
             names.Children.Add(Ui.Text(sub, 12, FontWeights.Medium, isFriend && online ? "Success" : "TextMute"));
             grid.Children.Add(names);
@@ -268,6 +269,31 @@ namespace ProjectOLDR.Wpf
                     }
                 };
                 actions.Children.Add(copy);
+
+                FxButton removeFriend = new FxButton("", "trash", BtnKind.Ghost, 36, "Danger", 16) { ToolTip = "Remove friend", Margin = new Thickness(4, 0, 0, 0) };
+                bool armed = false;
+                DispatcherTimer reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                reset.Tick += (s, e) =>
+                {
+                    reset.Stop();
+                    armed = false;
+                };
+                removeFriend.Click += async b =>
+                {
+                    if (!armed)
+                    {
+                        armed = true;
+                        reset.Start();
+                        Toasts.Show("Click the trash icon again to remove " + profile.DisplayLabel + ".");
+                        return;
+                    }
+                    reset.Stop();
+                    armed = false;
+                    ApiResult removed = await SupabaseApi.RemoveFriendAsync(shell.Username, name);
+                    Toasts.Show(removed.Message, removed.Success);
+                    await RefreshAsync();
+                };
+                actions.Children.Add(removeFriend);
             }
             else
             {

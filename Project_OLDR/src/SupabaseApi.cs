@@ -114,7 +114,7 @@ namespace ProjectOLDR
             }
         }
 
-        private const string SetupHint = "The database needs supabase_admin_update.sql. Run it once in the Supabase SQL editor.";
+        private const string SetupHint = "The database needs the latest supabase_admin_update.sql. Run it once in the Supabase SQL editor.";
 
         private static ApiResult WithSetupHint(ApiResult result)
         {
@@ -128,7 +128,7 @@ namespace ProjectOLDR
         {
             string id = string.IsNullOrWhiteSpace(version.Id) ? null : version.Id.Trim();
             string image = version.ImageData == null ? "" : version.ImageData;
-            ApiResult result = await CallRpcAsync("admin_save_version", new
+            return WithSetupHint(await CallRpcAsync("admin_save_version", new
             {
                 p_username = session.Username,
                 p_password = session.Password,
@@ -142,29 +142,65 @@ namespace ProjectOLDR
                 p_color_accent = string.IsNullOrWhiteSpace(version.ColorAccent) ? "#FFFFFF" : version.ColorAccent.Trim(),
                 p_is_active = version.IsActive,
                 p_sort_order = version.SortOrder,
-                p_image_url = image
-            });
+                p_image_url = image,
+                p_has_quality = version.HasQuality
+            }));
+        }
 
-            if (!result.Success && result.Message != null && result.Message.IndexOf("Could not find the function", StringComparison.OrdinalIgnoreCase) >= 0)
+        private static readonly object OwnerLock = new object();
+        private static HashSet<string> owners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static DateTime ownersLoadedAt = DateTime.MinValue;
+
+        public static bool IsOwner(string username)
+        {
+            if (string.IsNullOrWhiteSpace(username)) return false;
+            lock (OwnerLock) return owners.Contains(username.Trim());
+        }
+
+        public static async Task RefreshOwnersAsync(bool force = false)
+        {
+            if (!force && (DateTime.UtcNow - ownersLoadedAt).TotalMinutes < 5) return;
+            try
             {
-                if (image.Length > 0) return ApiResult.Fail(SetupHint);
-                return await CallRpcAsync("admin_save_version", new
+                using (var response = await Client.GetAsync("rest/v1/launcher_owners?select=username"))
                 {
-                    p_username = session.Username,
-                    p_password = session.Password,
-                    p_id = id,
-                    p_name = version.Name.Trim(),
-                    p_version_tag = version.VersionTag.Trim(),
-                    p_download_url = version.DownloadUrl.Trim(),
-                    p_file_name = version.FileName == null ? "" : version.FileName.Trim(),
-                    p_archive_password = version.ArchivePassword == null ? "" : version.ArchivePassword.Trim(),
-                    p_notes = version.Notes == null ? "" : version.Notes.Trim(),
-                    p_color_accent = string.IsNullOrWhiteSpace(version.ColorAccent) ? "#FFFFFF" : version.ColorAccent.Trim(),
-                    p_is_active = version.IsActive,
-                    p_sort_order = version.SortOrder
-                });
+                    if (!response.IsSuccessStatusCode) return;
+                    JArray rows = JArray.Parse(await response.Content.ReadAsStringAsync());
+                    HashSet<string> loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (JObject row in rows.OfType<JObject>())
+                    {
+                        string name = (string)row["username"];
+                        if (!string.IsNullOrWhiteSpace(name)) loaded.Add(name.Trim());
+                    }
+                    lock (OwnerLock)
+                    {
+                        owners = loaded;
+                        ownersLoadedAt = DateTime.UtcNow;
+                    }
+                }
             }
-            return result;
+            catch
+            {
+            }
+        }
+
+        public static async Task<ApiResult> RemoveFriendAsync(string currentUsername, string otherUsername)
+        {
+            try
+            {
+                string me = Uri.EscapeDataString(currentUsername.Trim());
+                string other = Uri.EscapeDataString(otherUsername.Trim());
+                string url = $"rest/v1/friends?or=(and(sender.eq.{me},receiver.eq.{other}),and(sender.eq.{other},receiver.eq.{me}))";
+                using (var response = await Client.DeleteAsync(url))
+                {
+                    if (response.IsSuccessStatusCode) return ApiResult.Ok("Friend removed.");
+                    return ApiResult.Fail("Could not remove this friend.");
+                }
+            }
+            catch (Exception ex)
+            {
+                return ApiResult.Fail(ex.Message);
+            }
         }
 
         public static async Task<ApiResult> SaveAnnouncementAsync(AdminSession session, string title, string body)

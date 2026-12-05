@@ -46,7 +46,7 @@ namespace ProjectOLDR.Wpf
             Tint = accent;
 
             string saved;
-            Quality = QualityPreferences.TryGetValue(version.Id, out saved) ? saved : UiSettings.Current.DefaultQuality;
+            Quality = !version.HasQuality ? "" : QualityPreferences.TryGetValue(version.Id, out saved) ? saved : UiSettings.Current.DefaultQuality;
 
             Grid root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -117,7 +117,7 @@ namespace ProjectOLDR.Wpf
                 26, 10.5);
             quality.HorizontalAlignment = HorizontalAlignment.Right;
             quality.ToolTip = "Graphics quality";
-            controls.Children.Add(quality);
+            if (version.HasQuality) controls.Children.Add(quality);
 
             StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             folder = new FxButton("", "folder", BtnKind.Secondary, 46, "TextDim", 19) { ToolTip = "Open game files", Margin = new Thickness(0, 0, 8, 0) };
@@ -422,6 +422,14 @@ namespace ProjectOLDR.Wpf
             }
         }
 
+        private static string FormatRemaining(double seconds)
+        {
+            int total = (int)Math.Ceiling(Math.Max(0, seconds));
+            if (total >= 3600) return (total / 3600) + "h " + ((total % 3600) / 60).ToString("00") + "m";
+            if (total >= 60) return (total / 60) + "m " + (total % 60).ToString("00") + "s";
+            return total + "s";
+        }
+
         private static string QualityText(string quality)
         {
             if (quality == "MaxQuality") return "MAX QUALITY";
@@ -448,7 +456,7 @@ namespace ProjectOLDR.Wpf
                 await SupabaseApi.JoinGameSessionAsync(shell.Username, shell.Password, version.Id);
                 _ = TrackRunAsync(run);
 
-                Toasts.Show("Starting " + version.Name + " in " + QualityText(card.Quality) + ".");
+                Toasts.Show(string.IsNullOrEmpty(card.Quality) ? "Starting " + version.Name + "." : "Starting " + version.Name + " in " + QualityText(card.Quality) + ".");
                 await RefreshCountsAsync();
             }
             catch (Exception ex)
@@ -527,9 +535,23 @@ namespace ProjectOLDR.Wpf
             card.BeginDownload();
             try
             {
+                Stopwatch clock = Stopwatch.StartNew();
                 IProgress<int> progress = new Progress<int>(percent =>
                 {
-                    card.SetProgress(percent, percent >= 100 ? "Installing files..." : "Downloading... " + percent + "%");
+                    if (percent >= 97)
+                    {
+                        card.SetProgress(percent, "Installing files...");
+                        return;
+                    }
+
+                    string remaining = "calculating...";
+                    double seconds = clock.Elapsed.TotalSeconds;
+                    if (percent >= 2 && seconds >= 2)
+                    {
+                        double left = seconds / percent * (96 - percent);
+                        remaining = FormatRemaining(left);
+                    }
+                    card.SetProgress(percent, "Downloading... " + percent + "%  -  Time remaining: " + remaining);
                 });
                 await VersionManager.InstallAsync(version, progress, card.CancelSource.Token);
                 Toasts.Show(version.Name + " installed.");

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -144,6 +145,7 @@ namespace ProjectOLDR.Wpf
             shell = new ShellView(this, username, password);
             if (adminSession != null) shell.EnableAdmin();
             Present(shell);
+            _ = SupabaseApi.RefreshOwnersAsync(true);
         }
 
         public void SignOut()

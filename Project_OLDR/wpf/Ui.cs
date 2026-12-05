@@ -254,6 +254,32 @@ namespace ProjectOLDR.Wpf
             return block;
         }
 
+        public static bool IsOwner(string username)
+        {
+            return SupabaseApi.IsOwner(username);
+        }
+
+        public static StackPanel NameRow(string text, string username, double size, FontWeight weight)
+        {
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
+            TextBlock name = Text(text, size, weight, "Text");
+            name.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(name);
+            if (IsOwner(username))
+            {
+                Border badge = Pill("Owner", "Danger");
+                badge.Margin = new Thickness(8, 0, 0, 0);
+                badge.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(badge);
+            }
+            return row;
+        }
+
+        public static string FormatSize(long bytes)
+        {
+            return (bytes / 1048576.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        }
+
         public static string FormatDate(string raw)
         {
             DateTime parsed;

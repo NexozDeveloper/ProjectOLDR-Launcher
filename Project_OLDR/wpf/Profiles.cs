@@ -36,10 +36,8 @@ namespace ProjectOLDR.Wpf
             avatar.SetProfile(profile);
             body.Children.Add(avatar);
 
-            TextBlock name = Ui.Text(profile.DisplayLabel, 24, FontWeights.Bold, "Text", true);
+            StackPanel name = Ui.NameRow(profile.DisplayLabel, profile.Username, 24, FontWeights.Bold);
             name.HorizontalAlignment = HorizontalAlignment.Center;
-            name.TextAlignment = TextAlignment.Center;
-            name.TextWrapping = TextWrapping.Wrap;
             name.Margin = new Thickness(0, 18, 0, 2);
             body.Children.Add(name);
 
@@ -83,6 +81,32 @@ namespace ProjectOLDR.Wpf
                 Border pill = Ui.Pill(text, key);
                 pill.HorizontalAlignment = HorizontalAlignment.Center;
                 actions.Children.Add(pill);
+
+                if (relation == "friend")
+                {
+                    FxButton removeFriend = new FxButton("Remove friend", "trash", BtnKind.Ghost, 40, "Danger", 16) { Margin = new Thickness(0, 10, 0, 0) };
+                    bool armed = false;
+                    removeFriend.Click += async b =>
+                    {
+                        if (!armed)
+                        {
+                            armed = true;
+                            removeFriend.SetText("Click again to confirm");
+                            return;
+                        }
+                        removeFriend.IsEnabled = false;
+                        ApiResult removed = await SupabaseApi.RemoveFriendAsync(me, profile.Username);
+                        Toasts.Show(removed.Message, removed.Success);
+                        if (removed.Success) close();
+                        else
+                        {
+                            removeFriend.IsEnabled = true;
+                            armed = false;
+                            removeFriend.SetText("Remove friend");
+                        }
+                    };
+                    actions.Children.Add(removeFriend);
+                }
             }
 
             FxButton closeButton = new FxButton("Close", null, BtnKind.Secondary, 44) { Margin = new Thickness(0, 12, 0, 0) };
@@ -175,6 +199,7 @@ namespace ProjectOLDR.Wpf
             try
             {
                 string query = searchField.Value.Trim();
+                await SupabaseApi.RefreshOwnersAsync();
                 HashSet<string> online = await SupabaseApi.GetOnlineUsernamesAsync();
                 List<LauncherProfile> results = new List<LauncherProfile>();
                 string error = null;
@@ -297,7 +322,7 @@ namespace ProjectOLDR.Wpf
 
             StackPanel names = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(names, 1);
-            names.Children.Add(Ui.Text(profile.DisplayLabel, 14.5, FontWeights.SemiBold, "Text"));
+            names.Children.Add(Ui.NameRow(profile.DisplayLabel, profile.Username, 14.5, FontWeights.SemiBold));
             string sub = "@" + profile.Username + "  -  " + (online ? "Online now" : "Offline");
             names.Children.Add(Ui.Text(sub, 12, FontWeights.Medium, online ? "Success" : "TextMute"));
             grid.Children.Add(names);

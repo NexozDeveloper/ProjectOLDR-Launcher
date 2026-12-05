@@ -164,6 +164,8 @@ namespace ProjectOLDR
             if (profile == null) return ProfileSaveResult.Failed("No profile data to save.");
             profile.Username = (profile.Username ?? "").Trim();
             if (profile.Username.Length == 0) return ProfileSaveResult.Failed("Username required.");
+            if ((profile.DisplayName ?? "").Length > 20) return ProfileSaveResult.Failed("Display name can have 20 characters at most.");
+            if ((profile.Bio ?? "").Length > 200) return ProfileSaveResult.Failed("Bio can have 200 characters at most.");
 
             try
             {

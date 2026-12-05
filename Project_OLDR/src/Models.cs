@@ -34,6 +34,9 @@ namespace ProjectOLDR
         [JsonProperty("image_url")]
         public string ImageData { get; set; } = "";
 
+        [JsonProperty("has_quality")]
+        public bool HasQuality { get; set; } = true;
+
         [JsonProperty("is_active")]
         public bool IsActive { get; set; } = true;
 
@@ -62,6 +65,7 @@ namespace ProjectOLDR
                 Notes = Notes,
                 ColorAccent = ColorAccent,
                 ImageData = ImageData,
+                HasQuality = HasQuality,
                 IsActive = IsActive,
                 SortOrder = SortOrder
             };
