@@ -1,6 +1,6 @@
 # Project OLDR - Standalone Game Client & Launcher
 
-Welcome to the official repository of Project OLDR, a standalone launcher and game management client built for a custom multiplayer build of Secret Neighbor (2020 Edition).
+Welcome to the official repository of Project OLDR, a standalone launcher and game management client built for custom multiplayer build of Secret Neighbor.
 
 This project was built from scratch using C# / .NET 10 and WPF, with a strong focus on a polished custom interface, an install-less end-user flow, and real-time social features backed by a cloud database.
 
@@ -38,14 +38,14 @@ Do not share your `credentials.dat`. Your saved username and password are stored
 
 - .NET 10.0 SDK
 - Visual Studio 2026 or newer (with the .NET desktop development workload enabled)
-- A configured `EmbeddedConfig.xml` containing your Supabase URL and public key, embedded as a resource
+- A configured `EmbeddedConfig.xml` containing our Supabase URL and our public key, embedded as a resource
 
 ### Compilation Command
 
 To produce the single-file, portable binary without external libraries:
 
 ```
-dotnet publish .\Project_OLDR\Project_OLDR.csproj -c Release -r win-x64 --self-contained true
+dotnet publish
 ```
 
 The resulting file will be located at:
