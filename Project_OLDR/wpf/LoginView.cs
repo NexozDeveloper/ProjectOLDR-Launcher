@@ -189,6 +189,12 @@ namespace ProjectOLDR.Wpf
             status.Margin = new Thickness(0, 18, 0, 0);
             form.Children.Add(status);
 
+            TextBlock inactivity = Ui.Text("Don't forget: if you don't launch the launcher or do any action in it for 90 days, your account will be deleted. You can recreate it later with the same username and password.", 11.5, FontWeights.Normal, "TextMute");
+            inactivity.TextWrapping = TextWrapping.Wrap;
+            inactivity.TextAlignment = TextAlignment.Center;
+            inactivity.Margin = new Thickness(0, 14, 0, 0);
+            form.Children.Add(inactivity);
+
             TextBlock hint = Ui.Text("Authorized staff can press F2 for the admin console.", 11.5, FontWeights.Normal, "TextMute");
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             hint.Margin = new Thickness(0, 14, 0, 0);

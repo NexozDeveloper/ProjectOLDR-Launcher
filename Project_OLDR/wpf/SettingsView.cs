@@ -186,6 +186,13 @@ namespace ProjectOLDR.Wpf
             FxButton signOut = new FxButton("Sign out", "logout", BtnKind.Danger, 42);
             signOut.Click += b => shell.Window.SignOut();
             account.Children.Add(Row("Session", "Leave the library and return to the login screen.", signOut));
+            FxButton resetPassword = new FxButton("Reset Password", "lock", BtnKind.Secondary, 42);
+            resetPassword.Click += b => shell.Window.ShowPasswordReset(shell.Username);
+            account.Children.Add(Row("Password", "Change your password. You will be signed out afterwards.", resetPassword));
+            TextBlock credentialsNote = Ui.Text("Do not share your credentials.dat. Your saved username and password are stored inside it, so if it leaks, your account can be compromised.", 12, FontWeights.Normal, "TextMute");
+            credentialsNote.TextWrapping = TextWrapping.Wrap;
+            credentialsNote.Margin = new Thickness(0, 12, 0, 0);
+            account.Children.Add(credentialsNote);
             page.Children.Add(Section(account));
 
             ScrollViewer scroller = Ui.Scroller(page);

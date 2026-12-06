@@ -44,6 +44,7 @@ namespace ProjectOLDR.Wpf
         private AdminGate adminGate;
         private AdminConsole adminConsole;
         private ProfileOverlay profileOverlay;
+        private PasswordResetOverlay passwordOverlay;
         private bool updateShown;
 
         public MainWindow()
@@ -146,6 +147,7 @@ namespace ProjectOLDR.Wpf
             if (adminSession != null) shell.EnableAdmin();
             Present(shell);
             _ = SupabaseApi.RefreshOwnersAsync(true);
+            _ = SupabaseApi.TouchAccountAsync(username, password);
         }
 
         public void SignOut()
@@ -154,6 +156,26 @@ namespace ProjectOLDR.Wpf
             shell = null;
             if (old != null) old.Stop();
             ShowLogin();
+        }
+
+        public void ShowPasswordReset(string username)
+        {
+            if (passwordOverlay != null) return;
+            passwordOverlay = new PasswordResetOverlay(username, ClosePasswordReset, () =>
+            {
+                ClosePasswordReset();
+                CredentialStore.Clear();
+                SignOut();
+                Toasts.Show("Password changed. Sign in again with your new password.");
+            });
+            overlayHost.Children.Add(passwordOverlay);
+        }
+
+        private void ClosePasswordReset()
+        {
+            if (passwordOverlay == null) return;
+            overlayHost.Children.Remove(passwordOverlay);
+            passwordOverlay = null;
         }
 
         public void ShowProfile(string me, LauncherProfile profile, bool online, string relation)
@@ -241,6 +263,12 @@ namespace ProjectOLDR.Wpf
 
             if (e.Key == Key.Escape)
             {
+                if (passwordOverlay != null)
+                {
+                    e.Handled = true;
+                    ClosePasswordReset();
+                    return;
+                }
                 if (profileOverlay != null)
                 {
                     e.Handled = true;

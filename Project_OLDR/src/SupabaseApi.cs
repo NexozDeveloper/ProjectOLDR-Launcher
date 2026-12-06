@@ -184,6 +184,33 @@ namespace ProjectOLDR
             }
         }
 
+        public static async Task<ApiResult> ChangePasswordAsync(string username, string currentPassword, string newPassword)
+        {
+            if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6 || newPassword.Length > 128)
+                return ApiResult.Fail("The new password must contain between 6 and 128 characters.");
+
+            ApiResult result = await CallRpcAsync("change_launcher_password", new
+            {
+                p_username = username.Trim(),
+                p_old_password = currentPassword,
+                p_new_password = newPassword
+            });
+            if (!result.Success && result.Message != null && result.Message.IndexOf("Could not find the function", StringComparison.OrdinalIgnoreCase) >= 0)
+                return ApiResult.Fail("The database needs supabase_account_update.sql. Run it once in the Supabase SQL editor.");
+            return result;
+        }
+
+        public static async Task TouchAccountAsync(string username, string password)
+        {
+            try
+            {
+                await CallRpcAsync("launcher_touch", new { p_username = username.Trim(), p_password = password });
+            }
+            catch
+            {
+            }
+        }
+
         public static async Task<ApiResult> RemoveFriendAsync(string currentUsername, string otherUsername)
         {
             try
@@ -202,7 +229,6 @@ namespace ProjectOLDR
                 return ApiResult.Fail(ex.Message);
             }
         }
-
         public static async Task<ApiResult> SaveAnnouncementAsync(AdminSession session, string title, string body)
         {
             return WithSetupHint(await CallRpcAsync("admin_save_announcement", new
