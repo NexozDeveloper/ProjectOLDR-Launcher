@@ -215,9 +215,9 @@ namespace ProjectOLDR
         {
             try
             {
-                string me = Uri.EscapeDataString(currentUsername.Trim());
-                string other = Uri.EscapeDataString(otherUsername.Trim());
-                string url = $"rest/v1/friends?or=(and(sender.eq.{me},receiver.eq.{other}),and(sender.eq.{other},receiver.eq.{me}))";
+                string me = Like(currentUsername);
+                string other = Like(otherUsername);
+                string url = $"rest/v1/friends?or=(and(sender.ilike.{me},receiver.ilike.{other}),and(sender.ilike.{other},receiver.ilike.{me}))";
                 using (var response = await Client.DeleteAsync(url))
                 {
                     if (response.IsSuccessStatusCode) return ApiResult.Ok("Friend removed.");
@@ -502,7 +502,7 @@ namespace ProjectOLDR
                 if (!exists)
                     return ApiResult.Fail("This person doesn't exist in the database. Are you sure it's the real username?");
 
-                string checkUrl = $"rest/v1/friends?or=(and(sender.eq.{Uri.EscapeDataString(currentUsername)},receiver.eq.{Uri.EscapeDataString(targetUsername)}),and(sender.eq.{Uri.EscapeDataString(targetUsername)},receiver.eq.{Uri.EscapeDataString(currentUsername)}))";
+                string checkUrl = $"rest/v1/friends?or=(and(sender.ilike.{Like(currentUsername)},receiver.ilike.{Like(targetUsername)}),and(sender.ilike.{Like(targetUsername)},receiver.ilike.{Like(currentUsername)}))";
                 using (var checkResp = await Client.GetAsync(checkUrl))
                 {
                     if (checkResp.IsSuccessStatusCode)
@@ -547,7 +547,7 @@ namespace ProjectOLDR
         {
             try
             {
-                string url = $"rest/v1/friends?sender=eq.{Uri.EscapeDataString(senderUsername)}&receiver=eq.{Uri.EscapeDataString(currentUsername)}";
+                string url = $"rest/v1/friends?sender=ilike.{Like(senderUsername)}&receiver=ilike.{Like(currentUsername)}";
                 var update = new { status = "accepted" };
                 string json = JsonConvert.SerializeObject(update);
 
@@ -572,7 +572,7 @@ namespace ProjectOLDR
         {
             try
             {
-                string url = $"rest/v1/friends?sender=eq.{Uri.EscapeDataString(senderUsername)}&receiver=eq.{Uri.EscapeDataString(currentUsername)}";
+                string url = $"rest/v1/friends?sender=ilike.{Like(senderUsername)}&receiver=ilike.{Like(currentUsername)}";
                 using (var response = await Client.DeleteAsync(url))
                 {
                     if (response.IsSuccessStatusCode)
@@ -586,11 +586,28 @@ namespace ProjectOLDR
             }
         }
 
+        public static async Task<ApiResult> CancelFriendRequestAsync(string currentUsername, string targetUsername)
+        {
+            try
+            {
+                string url = $"rest/v1/friends?sender=ilike.{Like(currentUsername)}&receiver=ilike.{Like(targetUsername)}&status=eq.pending";
+                using (var response = await Client.DeleteAsync(url))
+                {
+                    if (response.IsSuccessStatusCode) return ApiResult.Ok("Request canceled.");
+                    return ApiResult.Fail("Could not cancel this request.");
+                }
+            }
+            catch (Exception ex)
+            {
+                return ApiResult.Fail(ex.Message);
+            }
+        }
+
         public static async Task<ApiResult> GetFriendsDataAsync(string currentUsername)
         {
             try
             {
-                string url = $"rest/v1/friends?or=(sender.eq.{Uri.EscapeDataString(currentUsername)},receiver.eq.{Uri.EscapeDataString(currentUsername)})";
+                string url = $"rest/v1/friends?or=(sender.ilike.{Like(currentUsername)},receiver.ilike.{Like(currentUsername)})";
                 using (var response = await Client.GetAsync(url))
                 {
                     if (response.IsSuccessStatusCode)
@@ -656,6 +673,30 @@ namespace ProjectOLDR
                 string url = "rest/v1/launcher_profiles?select=username,display_name,bio,avatar_data&username=in.(" +
                     string.Join(",", escaped) + ")";
 
+                using (var response = await Client.GetAsync(url))
+                {
+                    string body = await response.Content.ReadAsStringAsync();
+                    if (response.IsSuccessStatusCode) return ApiResult.Ok("Success", body);
+                    return ApiResult.Fail(ParseError(body, (int)response.StatusCode));
+                }
+            }
+            catch (Exception ex)
+            {
+                return ApiResult.Fail(ex.Message);
+            }
+        }
+
+        private static string Like(string value)
+        {
+            string clean = (value ?? "").Trim().Replace("\\", "\\\\").Replace("_", "\\_").Replace("%", "\\%").Replace("*", "");
+            return Uri.EscapeDataString(clean);
+        }
+
+        public static async Task<ApiResult> ListProfilesAsync(int limit)
+        {
+            try
+            {
+                string url = "rest/v1/launcher_profiles?select=username,display_name,bio,avatar_data&order=username.asc&limit=" + limit;
                 using (var response = await Client.GetAsync(url))
                 {
                     string body = await response.Content.ReadAsStringAsync();

@@ -132,6 +132,7 @@ namespace ProjectOLDR.Wpf
 
                 List<string> friendNames = new List<string>();
                 List<string> requestNames = new List<string>();
+                List<string> sentNames = new List<string>();
                 JArray rows = JArray.Parse(result.Data ?? "[]");
                 foreach (JObject row in rows.OfType<JObject>())
                 {
@@ -148,17 +149,21 @@ namespace ProjectOLDR.Wpf
                     {
                         if (sender.Length > 0 && !requestNames.Contains(sender)) requestNames.Add(sender);
                     }
+                    else if (state == "pending" && sender.Equals(shell.Username, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (receiver.Length > 0 && !sentNames.Contains(receiver)) sentNames.Add(receiver);
+                    }
                 }
 
-                Dictionary<string, LauncherProfile> profiles = await ProfileStore.GetProfilesAsync(friendNames.Concat(requestNames));
+                Dictionary<string, LauncherProfile> profiles = await ProfileStore.GetProfilesAsync(friendNames.Concat(requestNames).Concat(sentNames));
                 HashSet<string> online = await SupabaseApi.GetOnlineUsernamesAsync();
 
                 RenderFriends(friendNames, profiles, online);
-                RenderRequests(requestNames, profiles);
+                RenderRequests(requestNames, sentNames, profiles);
 
                 int onlineCount = friendNames.Count(n => online.Contains(n));
                 SetCount(friendsCount, friendNames.Count + " total  -  " + onlineCount + " online", "Accent");
-                SetCount(requestsCount, requestNames.Count + " pending", requestNames.Count > 0 ? "Warn" : "TextMute");
+                SetCount(requestsCount, requestNames.Count + " pending" + (sentNames.Count > 0 ? "  -  " + sentNames.Count + " sent" : ""), requestNames.Count > 0 ? "Warn" : "TextMute");
             }
             catch (Exception ex)
             {
@@ -202,10 +207,10 @@ namespace ProjectOLDR.Wpf
             }
         }
 
-        private void RenderRequests(List<string> names, Dictionary<string, LauncherProfile> profiles)
+        private void RenderRequests(List<string> names, List<string> sentNames, Dictionary<string, LauncherProfile> profiles)
         {
             requestsList.Children.Clear();
-            if (names.Count == 0)
+            if (names.Count == 0 && sentNames.Count == 0)
             {
                 requestsList.Children.Add(Ui.Empty("check", "All caught up", "No pending requests right now."));
                 return;
@@ -218,9 +223,24 @@ namespace ProjectOLDR.Wpf
                 requestsList.Children.Add(row);
                 Fx.Reveal(row, Math.Min(i, 8) * 40, 12);
             }
+
+            if (sentNames.Count > 0)
+            {
+                TextBlock caption = Ui.Caption("SENT REQUESTS");
+                caption.Margin = new Thickness(2, names.Count > 0 ? 8 : 0, 0, 8);
+                requestsList.Children.Add(caption);
+
+                for (int i = 0; i < sentNames.Count; i++)
+                {
+                    string name = sentNames[i];
+                    GlowSurface row = BuildRow(name, Lookup(profiles, name), false, false, true);
+                    requestsList.Children.Add(row);
+                    Fx.Reveal(row, Math.Min(i, 8) * 40, 12);
+                }
+            }
         }
 
-        private GlowSurface BuildRow(string name, LauncherProfile profile, bool online, bool isFriend)
+        private GlowSurface BuildRow(string name, LauncherProfile profile, bool online, bool isFriend, bool sent = false)
         {
             GlowSurface row = new GlowSurface { Radius = 16, FillKey = "SurfaceHi", Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10), LiftAmount = 1 };
             Grid grid = new Grid();
@@ -244,14 +264,14 @@ namespace ProjectOLDR.Wpf
             StackPanel names = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(names, 1);
             names.Children.Add(Ui.NameRow(profile.DisplayLabel, name, 14.5, FontWeights.SemiBold));
-            string sub = isFriend ? (online ? "Online now" : "Offline") : "@" + name;
+            string sub = isFriend ? (online ? "Online now" : "Offline") : sent ? "Waiting for a response" : "@" + name;
             names.Children.Add(Ui.Text(sub, 12, FontWeights.Medium, isFriend && online ? "Success" : "TextMute"));
             grid.Children.Add(names);
 
             StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(actions, 2);
             FxButton view = new FxButton("", "user", BtnKind.Ghost, 36, "TextMute", 16) { ToolTip = "View profile", Margin = new Thickness(0, 0, 4, 0) };
-            view.Click += b => shell.Window.ShowProfile(shell.Username, profile, online, isFriend ? "friend" : "pending");
+            view.Click += b => shell.Window.ShowProfile(shell.Username, profile, online, isFriend ? "friend" : sent ? "sent" : "pending");
             actions.Children.Add(view);
             if (isFriend)
             {
@@ -294,6 +314,18 @@ namespace ProjectOLDR.Wpf
                     await RefreshAsync();
                 };
                 actions.Children.Add(removeFriend);
+            }
+            else if (sent)
+            {
+                FxButton cancel = new FxButton("Cancel", "close", BtnKind.Ghost, 36, "Danger", 15) { ToolTip = "Cancel request" };
+                cancel.Click += async b =>
+                {
+                    cancel.IsEnabled = false;
+                    ApiResult canceled = await SupabaseApi.CancelFriendRequestAsync(shell.Username, name);
+                    Toasts.Show(canceled.Message, canceled.Success);
+                    await RefreshAsync();
+                };
+                actions.Children.Add(cancel);
             }
             else
             {

@@ -76,7 +76,7 @@ namespace ProjectOLDR.Wpf
             }
             else
             {
-                string text = relation == "friend" ? "You are friends" : relation == "pending" ? "Request pending" : "This is you";
+                string text = relation == "friend" ? "You are friends" : relation == "pending" ? "Request pending" : relation == "sent" ? "Request sent" : "This is you";
                 string key = relation == "friend" ? "Success" : "TextDim";
                 Border pill = Ui.Pill(text, key);
                 pill.HorizontalAlignment = HorizontalAlignment.Center;
@@ -107,6 +107,20 @@ namespace ProjectOLDR.Wpf
                     };
                     actions.Children.Add(removeFriend);
                 }
+
+                if (relation == "sent")
+                {
+                    FxButton cancelRequest = new FxButton("Cancel request", "close", BtnKind.Ghost, 40, "Danger", 16) { Margin = new Thickness(0, 10, 0, 0) };
+                    cancelRequest.Click += async b =>
+                    {
+                        cancelRequest.IsEnabled = false;
+                        ApiResult canceled = await SupabaseApi.CancelFriendRequestAsync(me, profile.Username);
+                        Toasts.Show(canceled.Message, canceled.Success);
+                        if (canceled.Success) close();
+                        else cancelRequest.IsEnabled = true;
+                    };
+                    actions.Children.Add(cancelRequest);
+                }
             }
 
             FxButton closeButton = new FxButton("Close", null, BtnKind.Secondary, 44) { Margin = new Thickness(0, 12, 0, 0) };
@@ -134,6 +148,7 @@ namespace ProjectOLDR.Wpf
         private readonly DispatcherTimer refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         private readonly DispatcherTimer debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         private int generation;
+        private List<LauncherProfile> cache = new List<LauncherProfile>();
 
         public SearcherView(ShellView shell)
         {
@@ -148,7 +163,7 @@ namespace ProjectOLDR.Wpf
             Grid header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.Children.Add(Ui.Header("Players", "Everyone connected right now. Type a name to search every player."));
+            header.Children.Add(Ui.Header("Players", "Everyone who joined the launcher, online players first. Type a name to search."));
             Grid.SetColumn(countHost, 1);
             header.Children.Add(countHost);
             layout.Children.Add(header);
@@ -177,7 +192,7 @@ namespace ProjectOLDR.Wpf
             };
             refreshTimer.Tick += async (s, e) =>
             {
-                if (searchField.Value.Trim().Length == 0) await LoadAsync();
+                if (searchField.Value.Trim().Length == 0) await LoadAsync(false);
             };
         }
 
@@ -193,25 +208,50 @@ namespace ProjectOLDR.Wpf
             debounce.Stop();
         }
 
-        private async Task LoadAsync()
+        private async Task LoadAsync(bool full = true)
         {
             int ticket = ++generation;
             try
             {
-                string query = searchField.Value.Trim();
                 await SupabaseApi.RefreshOwnersAsync();
+                string query = searchField.Value.Trim();
                 HashSet<string> online = await SupabaseApi.GetOnlineUsernamesAsync();
                 List<LauncherProfile> results = new List<LauncherProfile>();
                 string error = null;
 
                 if (query.Length == 0)
                 {
-                    Dictionary<string, LauncherProfile> profiles = await ProfileStore.GetProfilesAsync(online);
-                    foreach (string name in online)
+                    if (full || cache.Count == 0)
                     {
-                        LauncherProfile profile;
-                        results.Add(profiles.TryGetValue(name, out profile) && profile != null ? profile : new LauncherProfile { Username = name });
+                        Dictionary<string, LauncherProfile> merged = new Dictionary<string, LauncherProfile>(StringComparer.OrdinalIgnoreCase);
+                        Dictionary<string, LauncherProfile> onlineProfiles = await ProfileStore.GetProfilesAsync(online);
+                        foreach (string name in online)
+                        {
+                            LauncherProfile profile;
+                            merged[name] = onlineProfiles.TryGetValue(name, out profile) && profile != null ? profile : new LauncherProfile { Username = name };
+                        }
+
+                        ApiResult all = await SupabaseApi.ListProfilesAsync(60);
+                        if (all.Success)
+                        {
+                            JArray rows = JArray.Parse(all.Data ?? "[]");
+                            foreach (JObject row in rows.OfType<JObject>())
+                            {
+                                LauncherProfile listed = ProfileStore.FromJObject(row);
+                                if (!merged.ContainsKey(listed.Username)) merged[listed.Username] = listed;
+                            }
+                        }
+                        cache = merged.Values.ToList();
                     }
+                    else
+                    {
+                        foreach (string name in online)
+                        {
+                            string current = name;
+                            if (!cache.Any(p => p.Username.Equals(current, StringComparison.OrdinalIgnoreCase))) cache.Add(new LauncherProfile { Username = current });
+                        }
+                    }
+                    results = cache.ToList();
                 }
                 else
                 {
@@ -251,7 +291,7 @@ namespace ProjectOLDR.Wpf
                     string state = (string)row["status"] ?? "";
                     string other = sender.Equals(shell.Username, StringComparison.OrdinalIgnoreCase) ? receiver : sender;
                     if (other.Length == 0) continue;
-                    relations[other] = state == "accepted" ? "friend" : "pending";
+                    relations[other] = state == "accepted" ? "friend" : sender.Equals(shell.Username, StringComparison.OrdinalIgnoreCase) ? "sent" : "pending";
                 }
             }
             catch
@@ -278,12 +318,12 @@ namespace ProjectOLDR.Wpf
                 return;
             }
 
-            countHost.Child = Ui.Pill(results.Count + (query.Length == 0 ? " online" : " found"), "Accent");
+            countHost.Child = Ui.Pill(query.Length == 0 ? online.Count + " online  -  " + results.Count + " players" : results.Count + " found", "Accent");
 
             if (results.Count == 0)
             {
                 list.Children.Add(query.Length == 0
-                    ? Ui.Empty("users", "Nobody is connected", "Players who open the launcher will show up here.")
+                    ? Ui.Empty("users", "No players yet", "Players who join the launcher will show up here.")
                     : Ui.Empty("search", "No player found", "Check the spelling or try a shorter name."));
                 return;
             }
@@ -346,6 +386,18 @@ namespace ProjectOLDR.Wpf
                     else add.IsEnabled = true;
                 };
                 actions.Children.Add(add);
+            }
+            else if (relation == "sent")
+            {
+                FxButton cancel = new FxButton("Cancel", "close", BtnKind.Ghost, 36, "Danger", 15) { ToolTip = "Cancel friend request" };
+                cancel.Click += async b =>
+                {
+                    cancel.IsEnabled = false;
+                    ApiResult canceled = await SupabaseApi.CancelFriendRequestAsync(shell.Username, profile.Username);
+                    Toasts.Show(canceled.Message, canceled.Success);
+                    await LoadAsync(false);
+                };
+                actions.Children.Add(cancel);
             }
             else if (relation != "self")
             {
