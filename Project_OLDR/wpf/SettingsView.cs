@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace ProjectOLDR.Wpf
 {
@@ -18,7 +20,10 @@ namespace ProjectOLDR.Wpf
         private readonly TextBlock profileStatus;
         private readonly FxButton saveButton;
         private Segmented baseSelector;
-        private readonly System.Collections.Generic.List<Swatch> swatches = new System.Collections.Generic.List<Swatch>();
+        private WrapPanel presetPanel;
+        private WrapPanel swatchPanel;
+        private StackPanel customThemeList;
+        private readonly List<Swatch> swatches = new List<Swatch>();
         private readonly Field customField;
         private readonly TextBlock updateStatus;
         private string pendingAvatar = "";
@@ -84,14 +89,8 @@ namespace ProjectOLDR.Wpf
             StackPanel appearance = new StackPanel();
             appearance.Children.Add(Ui.Header("Appearance", "Pick a base and an accent color. Changes apply instantly."));
             appearance.Children.Add(Label("THEME PRESETS", 16));
-            WrapPanel presetPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            foreach (string[] preset in Theme.Presets)
-            {
-                string[] chosen = preset;
-                FxButton presetButton = new FxButton(preset[0], null, BtnKind.Secondary, 38) { Margin = new Thickness(0, 0, 10, 10) };
-                presetButton.Click += b => ApplyPreset(chosen[1], chosen[2]);
-                presetPanel.Children.Add(presetButton);
-            }
+            presetPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            RebuildPresets();
             appearance.Children.Add(presetPanel);
 
             appearance.Children.Add(Label("BASE THEME", 12));
@@ -105,15 +104,31 @@ namespace ProjectOLDR.Wpf
             baseSelector.Margin = new Thickness(0, 10, 0, 0);
             appearance.Children.Add(baseSelector);
 
+            appearance.Children.Add(Label("MY THEMES", 22));
+            TextBlock themesHint = Ui.Text("Build your own theme with a color picker. Themes are saved as .json files you can share with friends.", 12.5, FontWeights.Normal, "TextMute");
+            themesHint.TextWrapping = TextWrapping.Wrap;
+            themesHint.Margin = new Thickness(0, 6, 0, 0);
+            appearance.Children.Add(themesHint);
+
+            WrapPanel themeActions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            FxButton createTheme = new FxButton("Create theme", "plus", BtnKind.Primary, 42, null, 16) { Margin = new Thickness(0, 0, 10, 10) };
+            createTheme.Click += b => OpenThemeStudio(null);
+            FxButton importTheme = new FxButton("Import theme", "download", BtnKind.Secondary, 42, null, 16) { Margin = new Thickness(0, 0, 10, 10) };
+            importTheme.Click += b => ImportTheme();
+            FxButton openThemes = new FxButton("Open themes folder", "folder", BtnKind.Secondary, 42, null, 16) { Margin = new Thickness(0, 0, 10, 10) };
+            openThemes.Click += b => OpenThemesFolder();
+            themeActions.Children.Add(createTheme);
+            themeActions.Children.Add(importTheme);
+            themeActions.Children.Add(openThemes);
+            appearance.Children.Add(themeActions);
+
+            customThemeList = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            appearance.Children.Add(customThemeList);
+            RebuildCustomThemes();
+
             appearance.Children.Add(Label("ACCENT COLOR", 22));
-            WrapPanel swatchPanel = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-            foreach (string[] preset in Theme.AccentPresets)
-            {
-                Swatch swatch = new Swatch(preset[1], preset[0]) { Margin = new Thickness(0, 0, 12, 8) };
-                swatch.Picked += s => SetAccent(s.Hex);
-                swatches.Add(swatch);
-                swatchPanel.Children.Add(swatch);
-            }
+            swatchPanel = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            RebuildSwatches();
             appearance.Children.Add(swatchPanel);
 
             StackPanel customRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
@@ -253,6 +268,209 @@ namespace ProjectOLDR.Wpf
         {
             profileStatus.Text = text;
             Ui.Tint(profileStatus, key);
+        }
+
+        private void RebuildPresets()
+        {
+            presetPanel.Children.Clear();
+            foreach (string[] preset in Theme.Presets)
+            {
+                string[] chosen = preset;
+                FxButton presetButton = new FxButton(preset[0], null, BtnKind.Secondary, 38) { Margin = new Thickness(0, 0, 10, 10) };
+                presetButton.Click += b => ApplyPreset(chosen[1], chosen[2]);
+                presetPanel.Children.Add(presetButton);
+            }
+
+            foreach (CustomTheme theme in ThemeStore.LoadAll())
+            {
+                CustomTheme chosenTheme = theme;
+                FxButton themeButton = new FxButton(theme.Name, "palette", BtnKind.Secondary, 38, null, 15) { Margin = new Thickness(0, 0, 10, 10), ToolTip = "Custom theme" };
+                themeButton.Click += b => ApplyCustomTheme(chosenTheme);
+                presetPanel.Children.Add(themeButton);
+            }
+        }
+
+        private void RebuildSwatches()
+        {
+            swatchPanel.Children.Clear();
+            swatches.Clear();
+            foreach (string[] preset in Theme.AccentPresets)
+            {
+                Swatch swatch = new Swatch(preset[1], preset[0]) { Margin = new Thickness(0, 0, 12, 8) };
+                swatch.Picked += s => SetAccent(s.Hex);
+                swatches.Add(swatch);
+                swatchPanel.Children.Add(swatch);
+            }
+
+            foreach (CustomTheme theme in ThemeStore.LoadAll())
+            {
+                Swatch swatch = new Swatch(theme.Accent, theme.Name) { Margin = new Thickness(0, 0, 12, 8) };
+                swatch.Picked += s => SetAccent(s.Hex);
+                swatches.Add(swatch);
+                swatchPanel.Children.Add(swatch);
+            }
+            MarkSwatches(false);
+        }
+
+        private void RebuildCustomThemes()
+        {
+            customThemeList.Children.Clear();
+            List<CustomTheme> themes = ThemeStore.LoadAll();
+            if (themes.Count == 0)
+            {
+                TextBlock empty = Ui.Text("No custom themes yet. Create one, or import a .json file from a friend.", 12.5, FontWeights.Normal, "TextMute");
+                empty.TextWrapping = TextWrapping.Wrap;
+                empty.Margin = new Thickness(2, 6, 0, 4);
+                customThemeList.Children.Add(empty);
+                return;
+            }
+
+            foreach (CustomTheme theme in themes)
+            {
+                CustomTheme item = theme;
+                Dictionary<string, Color> palette = item.BuildPalette();
+                Color accent = Theme.Parse(item.Accent, Colors.Gray);
+
+                GlowSurface row = new GlowSurface { Radius = 16, FillKey = "SurfaceHi", Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 10) };
+                Grid grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                StackPanel dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                foreach (Color dotColor in new[] { palette["Bg"], palette["Surface"], accent })
+                {
+                    System.Windows.Shapes.Ellipse dot = new System.Windows.Shapes.Ellipse { Width = 22, Height = 22, Margin = new Thickness(0, 0, -6, 0), Fill = new SolidColorBrush(dotColor), StrokeThickness = 2 };
+                    dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "SurfaceHi");
+                    dots.Children.Add(dot);
+                }
+                grid.Children.Add(dots);
+
+                StackPanel names = new StackPanel { Margin = new Thickness(22, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(names, 1);
+                names.Children.Add(Ui.Text(item.Name, 14.5, FontWeights.SemiBold, "Text"));
+                string modeText = item.Mode == "one" ? "One color" : item.Mode == "advanced" ? "Advanced" : "Two colors";
+                names.Children.Add(Ui.Text(modeText, 12, FontWeights.Medium, "TextMute"));
+                grid.Children.Add(names);
+
+                StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(actions, 2);
+
+                FxButton use = new FxButton("Apply", null, BtnKind.Secondary, 36) { Margin = new Thickness(0, 0, 6, 0) };
+                use.Click += b => ApplyCustomTheme(item);
+                FxButton edit = new FxButton("Edit", null, BtnKind.Secondary, 36) { Margin = new Thickness(0, 0, 6, 0) };
+                edit.Click += b => OpenThemeStudio(item);
+                FxButton share = new FxButton("", "folder", BtnKind.Ghost, 36, "TextMute", 16) { ToolTip = "Show the .json file to share it", Margin = new Thickness(0, 0, 4, 0) };
+                share.Click += b => RevealTheme(item);
+                bool armed = false;
+                DispatcherTimer reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                reset.Tick += (s, e) =>
+                {
+                    reset.Stop();
+                    armed = false;
+                };
+                FxButton delete = new FxButton("", "trash", BtnKind.Ghost, 36, "Danger", 16) { ToolTip = "Delete theme" };
+                delete.Click += b =>
+                {
+                    if (!armed)
+                    {
+                        armed = true;
+                        reset.Start();
+                        Toasts.Show("Click the trash icon again to delete " + item.Name + ".");
+                        return;
+                    }
+                    reset.Stop();
+                    ThemeStore.Delete(item.Name);
+                    if (string.Equals(UiSettings.Current.BaseTheme, ThemeStore.Prefix + item.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        UiSettings.Current.BaseTheme = "Dark";
+                        baseSelector.Select("Dark", true);
+                        ApplyTheme();
+                    }
+                    RefreshThemeLists();
+                };
+
+                actions.Children.Add(use);
+                actions.Children.Add(edit);
+                actions.Children.Add(share);
+                actions.Children.Add(delete);
+                grid.Children.Add(actions);
+
+                row.Child = grid;
+                customThemeList.Children.Add(row);
+            }
+        }
+
+        private void RefreshThemeLists()
+        {
+            RebuildCustomThemes();
+            RebuildPresets();
+            RebuildSwatches();
+        }
+
+        private void OpenThemeStudio(CustomTheme existing)
+        {
+            shell.Window.ShowThemeStudio(existing,
+                theme => RefreshThemeLists(),
+                theme =>
+                {
+                    ApplyCustomTheme(theme);
+                    RefreshThemeLists();
+                    Toasts.Show("Theme '" + theme.Name + "' applied.");
+                });
+        }
+
+        private void ApplyCustomTheme(CustomTheme theme)
+        {
+            UiSettings.Current.BaseTheme = ThemeStore.Prefix + theme.Name;
+            UiSettings.Current.Accent = theme.Accent;
+            baseSelector.Select("", true);
+            MarkSwatches(true);
+            ApplyTheme();
+        }
+
+        private void ImportTheme()
+        {
+            Microsoft.Win32.OpenFileDialog dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Import a theme",
+                Filter = "Project OLDR theme|*.json|All files|*.*"
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            string error;
+            CustomTheme imported = ThemeStore.Import(dialog.FileName, out error);
+            if (imported == null)
+            {
+                Toasts.Show(error, false);
+                return;
+            }
+
+            RefreshThemeLists();
+            Toasts.Show("Theme '" + imported.Name + "' imported.");
+        }
+
+        private void OpenThemesFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(ThemeStore.Folder);
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + ThemeStore.Folder + "\"") { UseShellExecute = true });
+            }
+            catch
+            {
+            }
+        }
+
+        private void RevealTheme(CustomTheme theme)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + ThemeStore.FilePath(theme.Name) + "\"") { UseShellExecute = true });
+            }
+            catch
+            {
+            }
         }
 
         private void ApplyPreset(string baseName, string accent)

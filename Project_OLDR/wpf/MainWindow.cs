@@ -45,6 +45,7 @@ namespace ProjectOLDR.Wpf
         private AdminConsole adminConsole;
         private ProfileOverlay profileOverlay;
         private PasswordResetOverlay passwordOverlay;
+        private ThemeStudio themeStudio;
         private bool updateShown;
 
         public MainWindow()
@@ -158,6 +159,20 @@ namespace ProjectOLDR.Wpf
             ShowLogin();
         }
 
+        public void ShowThemeStudio(CustomTheme existing, Action<CustomTheme> saved, Action<CustomTheme> applied)
+        {
+            if (themeStudio != null) return;
+            themeStudio = new ThemeStudio(existing, saved, applied, CloseThemeStudio);
+            overlayHost.Children.Add(themeStudio);
+        }
+
+        private void CloseThemeStudio()
+        {
+            if (themeStudio == null) return;
+            overlayHost.Children.Remove(themeStudio);
+            themeStudio = null;
+        }
+
         public void ShowPasswordReset(string username)
         {
             if (passwordOverlay != null) return;
@@ -263,6 +278,12 @@ namespace ProjectOLDR.Wpf
 
             if (e.Key == Key.Escape)
             {
+                if (themeStudio != null)
+                {
+                    e.Handled = true;
+                    CloseThemeStudio();
+                    return;
+                }
                 if (passwordOverlay != null)
                 {
                     e.Handled = true;

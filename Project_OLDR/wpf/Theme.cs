@@ -161,7 +161,7 @@ namespace ProjectOLDR.Wpf
             Color accent = Parse(settings.Accent, Color.FromRgb(139, 92, 246));
             AccentColor = accent;
             Accent2Color = ShiftHue(accent, 42);
-            IsLight = settings.BaseTheme == "Light";
+            IsLight = ThemeStore.IsLight(settings.BaseTheme);
 
             Dictionary<string, Color> palette = Palette(settings.BaseTheme, accent, Accent2Color);
             bool run = animate && settings.Animations;
@@ -255,9 +255,14 @@ namespace ProjectOLDR.Wpf
         private static Dictionary<string, Color> Palette(string baseTheme, Color accent, Color accent2)
         {
             Dictionary<string, Color> p = new Dictionary<string, Color>();
-            bool light = baseTheme == "Light";
+            CustomTheme custom = ThemeStore.Find(baseTheme);
+            bool light = custom != null ? custom.IsLightTheme() : baseTheme == "Light";
 
-            if (light)
+            if (custom != null)
+            {
+                foreach (KeyValuePair<string, Color> pair in custom.BuildPalette()) p[pair.Key] = pair.Value;
+            }
+            else if (light)
             {
                 p["Bg"] = Color.FromRgb(242, 242, 250);
                 p["BgAlt"] = Color.FromRgb(234, 234, 246);

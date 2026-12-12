@@ -10,3 +10,4 @@ supabase_admin_update.sql
 supabase_setup.sql
 supabase_account_update.sql
 supabase_friends_case.sql
+supabase_friends_fix.sql

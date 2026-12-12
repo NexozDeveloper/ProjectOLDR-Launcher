@@ -502,7 +502,10 @@ namespace ProjectOLDR
                 if (!exists)
                     return ApiResult.Fail("This person doesn't exist in the database. Are you sure it's the real username?");
 
-                string checkUrl = $"rest/v1/friends?or=(and(sender.ilike.{Like(currentUsername)},receiver.ilike.{Like(targetUsername)}),and(sender.ilike.{Like(targetUsername)},receiver.ilike.{Like(currentUsername)}))";
+                string senderName = await CanonicalAsync(currentUsername);
+                string receiverName = await CanonicalAsync(targetUsername);
+
+                string checkUrl = $"rest/v1/friends?or=(and(sender.ilike.{Like(senderName)},receiver.ilike.{Like(receiverName)}),and(sender.ilike.{Like(receiverName)},receiver.ilike.{Like(senderName)}))";
                 using (var checkResp = await Client.GetAsync(checkUrl))
                 {
                     if (checkResp.IsSuccessStatusCode)
@@ -521,8 +524,8 @@ namespace ProjectOLDR
 
                 var record = new
                 {
-                    sender = currentUsername.Trim(),
-                    receiver = targetUsername.Trim(),
+                    sender = senderName,
+                    receiver = receiverName,
                     status = "pending"
                 };
 
@@ -684,6 +687,24 @@ namespace ProjectOLDR
             {
                 return ApiResult.Fail(ex.Message);
             }
+        }
+
+        private static async Task<string> CanonicalAsync(string username)
+        {
+            string clean = (username ?? "").Trim();
+            try
+            {
+                ApiResult result = await CallRpcAsync("canonical_username", new { p_username = clean });
+                if (result.Success)
+                {
+                    string value = (result.Data ?? "").Trim().Trim('"');
+                    if (value.Length > 0 && value != "null") return value;
+                }
+            }
+            catch
+            {
+            }
+            return clean;
         }
 
         private static string Like(string value)

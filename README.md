@@ -8,7 +8,7 @@ This project was built from scratch using C# / .NET 10 and WPF, with a strong fo
 
 - **Install-less Single-File Deployment:** Distributed as a single, portable `ProjectOLDR.exe`. On first launch it installs itself silently into `%appdata%\Nexoz`, creates a desktop shortcut, and runs without any extra DLL or third-party installer.
 - **Custom WPF Interface:** Fully custom dark interface with animated rounded surfaces and hand-drawn vector icons, with no external asset packs.
-- **Themes:** Several base themes (Dark, AMOLED, Light, Midnight, Forest, Sunset, Ocean), accent colors and one-click presets.
+- **Themes:** Several base themes (Dark, AMOLED, Light, Midnight, Forest, Sunset, Ocean), accent colors and one-click presets, plus a built-in theme studio to create, import and share your own themes as `.json` files.
 - **Game Library:** One library for every game version, each with its own game image, release notes, optional quality selector, and download progress with the estimated time remaining.
 - **Social Hub:** Friends list with live online/offline states, friend requests that are checked against the database, friend removal, and player profiles with avatar, display name and bio.
 - **Searcher:** A dedicated tab listing every connected player, with search by username or display name, profile view and one-click friend requests.
@@ -22,9 +22,9 @@ This project was built from scratch using C# / .NET 10 and WPF, with a strong fo
 
 ## What's New In This Release
 
-- Reset Password button in Settings, with automatic sign-out and a fresh `credentials.dat`.
-- Accounts unused for 90 days are deleted automatically and can be recreated with the same username.
-- Remove friends, Owner badge, profile limits, optional quality selector and download time remaining.
+- Custom themes: click a color, choose it with the color picker, press Save Color, then Save Theme and Apply.
+- One Color, Two Colors and Advanced modes, with a live preview.
+- Themes are saved as `.json` files in `%appdata%\Nexoz\Themes` and can be shared and imported.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full list.
 
