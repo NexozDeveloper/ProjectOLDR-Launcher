@@ -4,7 +4,7 @@
 ; Build order:
 ;   1. dotnet publish Project_OLDR/Project_OLDR.csproj -c Release
 ;   2. Compile this script (Inno Setup Compiler, or: iscc installer\ProjectOLDR.iss)
-; The installer is written to installer\Output\OLDR-Setup-<version>.exe
+; The installer is written to installer\Output\ProjectOLDR-Setup-v3.8.exe
 
 #define MyAppName "Project OLDR"
 #define MyAppVersion "3.8.0"
@@ -53,7 +53,7 @@ WizardStyle=modern
 Compression=lzma2/ultra64
 SolidCompression=yes
 OutputDir=Output
-OutputBaseFilename=OLDR-Setup-{#MyAppVersion}
+OutputBaseFilename=ProjectOLDR-Setup-v3.8
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -95,3 +95,4 @@ begin
     end;
   end;
 end;
+
