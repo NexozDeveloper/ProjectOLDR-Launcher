@@ -180,7 +180,7 @@ namespace ProjectOLDR.Wpf
             Loaded += (s, e) => userField.Focus2();
         }
 
-        private static bool IsAuthorized(string username)
+        internal static bool IsAuthorized(string username)
         {
             string configured = ConfigLoader.Get("AdminUsernames");
             if (string.IsNullOrWhiteSpace(configured)) configured = "Nexoz;ryze";
@@ -238,6 +238,8 @@ namespace ProjectOLDR.Wpf
         private Field pollQuestion;
         private Field accountUser;
         private Field accountPass;
+        private AdminVipSection vipSection;
+        private AdminUsersSection usersSection;
         private FxButton addOption;
         private bool announcementsLoaded;
         private bool pollsLoaded;
@@ -261,6 +263,10 @@ namespace ProjectOLDR.Wpf
             panels.Add(BuildAnnouncementsPanel());
             panels.Add(BuildPollsPanel());
             panels.Add(BuildAccountsPanel());
+            vipSection = new AdminVipSection(session);
+            usersSection = new AdminUsersSection(session, modalHost);
+            panels.Add(vipSection.Build());
+            panels.Add(usersSection.Build());
             foreach (UIElement panel in panels) content.Children.Add(panel);
             Grid.SetColumn(content, 1);
             layout.Children.Add(content);
@@ -314,7 +320,9 @@ namespace ProjectOLDR.Wpf
                 new string[] { "library", "Versions" },
                 new string[] { "news", "Announcements" },
                 new string[] { "chart", "Votes" },
-                new string[] { "user", "Accounts" }
+                new string[] { "user", "Accounts" },
+                new string[] { "crown", "VIP" },
+                new string[] { "users", "Users" }
             };
             for (int i = 0; i < items.Length; i++)
             {
@@ -345,6 +353,8 @@ namespace ProjectOLDR.Wpf
             }
             if (index == 1 && !announcementsLoaded) _ = LoadAnnouncementsAsync();
             if (index == 2 && !pollsLoaded) _ = LoadPollsAsync();
+            if (index == 4) vipSection.OnSelected();
+            if (index == 5) usersSection.OnSelected();
             Fx.Reveal(panels[index], 0, 12);
         }
 

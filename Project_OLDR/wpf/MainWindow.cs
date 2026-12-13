@@ -310,7 +310,7 @@ namespace ProjectOLDR.Wpf
                 }
             }
 
-            if (shell != null && Keyboard.Modifiers == ModifierKeys.Control && e.Key >= Key.D1 && e.Key <= Key.D6)
+            if (shell != null && Keyboard.Modifiers == ModifierKeys.Control && e.Key >= Key.D1 && e.Key <= Key.D7)
             {
                 e.Handled = true;
                 shell.NavigateIndex(e.Key - Key.D1);

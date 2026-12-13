@@ -26,7 +26,9 @@ This project was built from scratch using C# / .NET 10 and WPF, with a strong fo
 - **Privacy Controls:** Appear offline whenever you want, so friends and the Searcher see you as offline.
 
 - **Community Features:** News announcements and community votes.
-- **Admin Console (F2):** Built-in console for authorized staff to manage versions (with images), announcements, votes and accounts.
+
+- **VIP Area:** A VIP tab with tools and services for VIP members. VIP is unlocked permanently by buying the Roblox gamepass and verifying your Roblox username.
+- **Admin Console (F2):** Built-in console for authorized staff to manage versions (with images), announcements, votes, accounts, VIP content and users (temp ban, ban and unban).
 
 - **Account Security:** Reset Password from Settings, with automatic sign-out and a fresh `credentials.dat`. Accounts that stay unused for 90 days are deleted automatically and can be recreated later with the same username.
 

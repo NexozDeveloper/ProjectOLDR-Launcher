@@ -41,7 +41,10 @@ namespace ProjectOLDR.Wpf
             { "image", "M4,5 H20 V19 H4 Z M4,16 L9,11 L14,16 L17,13 L20,16 M8.5,9 L8.51,9" },
             { "globe", "M12,21 A9,9 0 1 0 12,3 A9,9 0 1 0 12,21 Z M3,12 H21 M12,3 C15,6 15,18 12,21 M12,3 C9,6 9,18 12,21" },
             { "sparkle", "M12,3 L14,10 L21,12 L14,14 L12,21 L10,14 L3,12 L10,10 Z" },
-            { "info", "M12,21 A9,9 0 1 0 12,3 A9,9 0 1 0 12,21 Z M12,11 V16 M12,8 L12.01,8" }
+            { "info", "M12,21 A9,9 0 1 0 12,3 A9,9 0 1 0 12,21 Z M12,11 V16 M12,8 L12.01,8" },
+            { "crown", "M3,8 L7.5,12.5 L12,5 L16.5,12.5 L21,8 L19,19 H5 Z M5,22 H19" },
+            { "ban", "M12,21 A9,9 0 1 0 12,3 A9,9 0 1 0 12,21 Z M5.6,5.6 L18.4,18.4" },
+            { "clock", "M12,21 A9,9 0 1 0 12,3 A9,9 0 1 0 12,21 Z M12,7 V12 L15.5,14" }
         };
 
         public static FrameworkElement Create(string name, double size, string brushKey)

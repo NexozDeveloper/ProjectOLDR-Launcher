@@ -62,7 +62,7 @@ namespace ProjectOLDR.Wpf
 
     public sealed class ShellView : Grid
     {
-        private static readonly string[] Titles = { "Library", "Friends", "Searcher", "News", "Community votes", "Settings" };
+        private static readonly string[] Titles = { "Library", "Friends", "Searcher", "News", "Community votes", "VIP", "Settings" };
         private static readonly string[] Subtitles =
         {
             "Install, update and launch every game version.",
@@ -70,12 +70,13 @@ namespace ProjectOLDR.Wpf
             "Find every connected player and open their profile.",
             "Announcements from the OLDR team.",
             "Have your say on what comes next.",
+            "Exclusive tools and services for VIP members.",
             "Appearance, motion, profile and launcher options."
         };
 
         private readonly MainWindow window;
         private readonly List<NavItem> navItems = new List<NavItem>();
-        private readonly View[] pages = new View[6];
+        private readonly View[] pages = new View[7];
         private readonly Grid host = new Grid();
         private readonly TextBlock title;
         private readonly TextBlock subtitle;
@@ -133,6 +134,7 @@ namespace ProjectOLDR.Wpf
                 new string[] { "search", "Searcher" },
                 new string[] { "news", "News" },
                 new string[] { "chart", "Votes" },
+                new string[] { "crown", "VIP" },
                 new string[] { "sliders", "Settings" }
             };
             for (int i = 0; i < items.Length; i++)
@@ -166,7 +168,7 @@ namespace ProjectOLDR.Wpf
             profileRow.Children.Add(avatar);
             profileRow.Children.Add(names);
             profileCard.Child = profileRow;
-            profileCard.MouseLeftButtonUp += (s, e) => NavigateIndex(5);
+            profileCard.MouseLeftButtonUp += (s, e) => NavigateIndex(6);
             profile.Children.Add(profileCard);
 
             FxButton signOut = new FxButton("", "logout", BtnKind.Ghost, 40, "TextDim", 18) { Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Sign out" };
@@ -245,6 +247,7 @@ namespace ProjectOLDR.Wpf
                 case 2: pages[index] = new SearcherView(this); break;
                 case 3: pages[index] = new NewsView(); break;
                 case 4: pages[index] = new VotesView(this); break;
+                case 5: pages[index] = new VipView(this); break;
                 default: pages[index] = new SettingsView(this); break;
             }
             return pages[index];
@@ -320,6 +323,7 @@ namespace ProjectOLDR.Wpf
             "Searching for players",
             "Reading the news",
             "Browsing community votes",
+            "Browsing VIP",
             "Changing settings"
         };
 
@@ -369,6 +373,15 @@ namespace ProjectOLDR.Wpf
         {
             try
             {
+                BanStatus ban = await SupabaseApi.GetBanStatusAsync(Username);
+                if (ban != null && ban.Banned)
+                {
+                    string message = ban.Message;
+                    window.SignOut();
+                    Toasts.Show(message, false);
+                    return;
+                }
+
                 int count = await SupabaseApi.GetOnlinePlayersCountAsync();
                 playersChip.SetState(count + " online", "Accent", false);
 
