@@ -30,3 +30,5 @@ supabase_account_update.sql
 supabase_friends_case.sql
 supabase_friends_fix.sql
 supabase_oldr_update.sql
+
+installer/Output/
