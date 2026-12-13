@@ -199,7 +199,6 @@ namespace ProjectOLDR
             {
                 string name = (string)asset["name"] ?? "";
                 string url = (string)asset["browser_download_url"] ?? "";
-                if (name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("installer", StringComparison.OrdinalIgnoreCase) >= 0) continue;
 
                 if (url.Length == 0 || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                     continue;
