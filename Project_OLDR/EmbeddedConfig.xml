@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<configuration>
+  <appSettings>
+    <add key="SupabaseUrl" value="https://sjipecizslsqxmvaedzi.supabase.co" />
+    <add key="SupabaseKey" value="sb_publishable_ieEma6dFPeri4YO2-soPvg_IJvhFB9S" />
+    <add key="AdminUsernames" value="Nexoz;ryze" />
+    <add key="DiscordClientId" value="1581619753955627050" />
+    <add key="DiscordLargeImage" value="launcher" />
+    <add key="DiscordInvite" value="https://discord.gg/JcZA4p2BHk" />
+    <add key="DownloadUrl" value="https://github.com/NexozDeveloper/ProjectOLDR-Launcher/releases/latest" />
+  </appSettings>
+</configuration>
