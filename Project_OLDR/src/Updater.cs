@@ -203,6 +203,11 @@ namespace ProjectOLDR
                 if (url.Length == 0 || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                // Never pick the installer: the updater must replace the launcher itself, not run a setup.
+                if (name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("installer", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
                 if (name.IndexOf("ProjectOLDR", StringComparison.OrdinalIgnoreCase) >= 0)
                     return url;
 
