@@ -283,6 +283,15 @@ namespace ProjectOLDR.Wpf
                 badge.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(badge);
             }
+
+            // Owners are always VIP, so they end up with both badges.
+            if (IsOwner(username) || SupabaseApi.HasVipBadge(username))
+            {
+                Border vip = Pill("VIP", "Warn");
+                vip.Margin = new Thickness(6, 0, 0, 0);
+                vip.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(vip);
+            }
             return row;
         }
 

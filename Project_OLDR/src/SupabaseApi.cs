@@ -166,9 +166,44 @@ namespace ProjectOLDR
             lock (OwnerLock) return owners.Contains(username.Trim());
         }
 
+        private static readonly object VipBadgeLock = new object();
+        private static HashSet<string> vipBadges = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // True when the player should show the VIP badge. Owners always get it too.
+        public static bool HasVipBadge(string username)
+        {
+            if (string.IsNullOrWhiteSpace(username)) return false;
+            lock (VipBadgeLock) return vipBadges.Contains(username.Trim());
+        }
+
+        // Loads the public list of VIP usernames (the table itself is private, so this goes through an RPC).
+        private static async Task LoadVipBadgesAsync()
+        {
+            try
+            {
+                ApiResult result = await CallRpcAsync("launcher_vip_badges", new { });
+                if (!result.Success) return;
+
+                JArray rows = JArray.Parse(result.Data ?? "[]");
+                HashSet<string> loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JObject row in rows.OfType<JObject>())
+                {
+                    string name = (string)row["username"];
+                    if (!string.IsNullOrWhiteSpace(name)) loaded.Add(name.Trim());
+                }
+                lock (VipBadgeLock) vipBadges = loaded;
+            }
+            catch
+            {
+            }
+        }
+
         public static async Task RefreshOwnersAsync(bool force = false)
         {
             if (!force && (DateTime.UtcNow - ownersLoadedAt).TotalMinutes < 5) return;
+
+            // Badges are refreshed together with owners so every view that already calls this stays up to date.
+            await LoadVipBadgesAsync();
             try
             {
                 using (var response = await Client.GetAsync("rest/v1/launcher_owners?select=username"))
@@ -502,6 +537,22 @@ namespace ProjectOLDR
             string clean = username == null ? "" : username.Trim();
             if (clean.Length == 0) return false;
 
+            // The accounts table is the source of truth, so ask the server first.
+            try
+            {
+                ApiResult rpc = await CallRpcAsync("launcher_account_exists", new { p_username = clean });
+                if (rpc.Success)
+                {
+                    string value = (rpc.Data ?? "").Trim().Trim('"');
+                    return value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+            }
+
+            // Fallback for databases that do not have the RPC yet: trust the profile row only.
+            // user_presence is intentionally ignored because stale heartbeat rows can outlive a deleted account.
             try
             {
                 string profileUrl = $"rest/v1/launcher_profiles?select=username&username=eq.{Uri.EscapeDataString(clean.ToLowerInvariant())}";
@@ -511,24 +562,7 @@ namespace ProjectOLDR
                     {
                         string body = await response.Content.ReadAsStringAsync();
                         JArray arr = JArray.Parse(body);
-                        if (arr.Count > 0) return true;
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-            try
-            {
-                string presenceUrl = $"rest/v1/user_presence?username=eq.{Uri.EscapeDataString(clean)}";
-                using (var response = await Client.GetAsync(presenceUrl))
-                {
-                    if (response.IsSuccessStatusCode)
-                    {
-                        string body = await response.Content.ReadAsStringAsync();
-                        JArray arr = JArray.Parse(body);
-                        if (arr.Count > 0) return true;
+                        return arr.Count > 0;
                     }
                 }
             }
@@ -1001,6 +1035,150 @@ namespace ProjectOLDR
             int rev = parts.Length > 3 && int.TryParse(parts[3], out int v3) ? v3 : 0;
 
             return new Version(major, minor, build, rev);
+        }
+
+        private const string VipSetupHint = "The database needs supabase_oldr_vip_update.sql. Run it once in the Supabase SQL editor.";
+
+        private static ApiResult WithVipSetupHint(ApiResult result)
+        {
+            if (result.Success) return result;
+            if (result.Message != null && result.Message.IndexOf("Could not find the function", StringComparison.OrdinalIgnoreCase) >= 0)
+                return ApiResult.Fail(VipSetupHint);
+            return result;
+        }
+
+        public static async Task<bool> IsVipAsync(string username)
+        {
+            ApiResult result = await CallRpcAsync("launcher_vip_status", new
+            {
+                p_username = username == null ? "" : username.Trim()
+            });
+            if (!result.Success) return false;
+            return string.Equals((result.Data ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static async Task<ApiResult> GetVipItemsAsync(string username, string password)
+        {
+            return WithVipSetupHint(await CallRpcAsync("get_vip_items", new
+            {
+                p_username = username == null ? "" : username.Trim(),
+                p_password = password ?? ""
+            }));
+        }
+
+        public static async Task<ApiResult> ClaimVipAsync(string username, string password, string robloxUsername)
+        {
+            return WithVipSetupHint(await CallRpcAsync("launcher_claim_vip", new
+            {
+                p_username = username == null ? "" : username.Trim(),
+                p_password = password ?? "",
+                p_roblox_username = robloxUsername == null ? "" : robloxUsername.Trim()
+            }));
+        }
+
+        public static async Task<BanStatus> GetBanStatusAsync(string username)
+        {
+            try
+            {
+                ApiResult result = await CallRpcAsync("launcher_ban_status", new
+                {
+                    p_username = username == null ? "" : username.Trim()
+                });
+                if (!result.Success) return null;
+                return JsonConvert.DeserializeObject<BanStatus>(result.Data ?? "");
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static async Task<ApiResult> AdminListVipItemsAsync(AdminSession session)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_list_vip_items", new
+            {
+                p_username = session.Username,
+                p_password = session.Password
+            }));
+        }
+
+        public static async Task<ApiResult> AdminSaveVipItemAsync(AdminSession session, VipItem item)
+        {
+            string id = string.IsNullOrWhiteSpace(item.Id) ? null : item.Id.Trim();
+            return WithVipSetupHint(await CallRpcAsync("admin_save_vip_item", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_id = id,
+                p_title = (item.Title ?? "").Trim(),
+                p_description = (item.Description ?? "").Trim(),
+                p_category = string.IsNullOrWhiteSpace(item.Category) ? "Tool" : item.Category.Trim(),
+                p_url = (item.Url ?? "").Trim(),
+                p_button_label = (item.ButtonLabel ?? "").Trim(),
+                p_sort_order = item.SortOrder,
+                p_is_active = item.IsActive
+            }));
+        }
+
+        public static async Task<ApiResult> AdminDeleteVipItemAsync(AdminSession session, string id)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_delete_vip_item", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_id = id
+            }));
+        }
+
+        public static async Task<ApiResult> AdminListVipMembersAsync(AdminSession session)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_list_vip_members", new
+            {
+                p_username = session.Username,
+                p_password = session.Password
+            }));
+        }
+
+        public static async Task<ApiResult> AdminSetVipAsync(AdminSession session, string target, bool vip)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_set_vip", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_target = (target ?? "").Trim(),
+                p_vip = vip
+            }));
+        }
+
+        public static async Task<ApiResult> AdminListBansAsync(AdminSession session)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_list_bans", new
+            {
+                p_username = session.Username,
+                p_password = session.Password
+            }));
+        }
+
+        public static async Task<ApiResult> AdminBanUserAsync(AdminSession session, string target, string reason, int hours)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_ban_user", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_target = (target ?? "").Trim(),
+                p_reason = (reason ?? "").Trim(),
+                p_hours = hours
+            }));
+        }
+
+        public static async Task<ApiResult> AdminUnbanUserAsync(AdminSession session, string target)
+        {
+            return WithVipSetupHint(await CallRpcAsync("admin_unban_user", new
+            {
+                p_username = session.Username,
+                p_password = session.Password,
+                p_target = (target ?? "").Trim()
+            }));
         }
 
         private static async Task<ApiResult> CallRpcAsync(string functionName, object payload)
