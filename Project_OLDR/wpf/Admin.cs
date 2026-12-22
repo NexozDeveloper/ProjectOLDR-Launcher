@@ -539,7 +539,7 @@ namespace ProjectOLDR.Wpf
             Field fileName = new Field("folder", "Game .exe name, for example Game.exe");
             fileName.Value = draft.FileName ?? "";
             fileName.Limit(100);
-            TextBlock exeHint = Ui.Text("The .exe that starts the game. It is checked inside the download before saving. Leave it empty to let the launcher pick the .exe itself.", 12, FontWeights.Normal, "TextMute");
+            TextBlock exeHint = Ui.Text("The .exe that starts the game for everyone. Verify checks inside %appdata%\\Nexoz\\SN ProjectOLDR without downloading. Leave it empty to let the launcher pick automatically.", 12, FontWeights.Normal, "TextMute");
             exeHint.TextWrapping = TextWrapping.Wrap;
             exeHint.Margin = new Thickness(2, 8, 0, 0);
             TextBlock exeStatus = Ui.Text("", 12.5, FontWeights.Medium, "TextMute");
@@ -624,7 +624,7 @@ namespace ProjectOLDR.Wpf
             layout.Children.Add(buttons);
 
             string verifiedKey = existing != null && !string.IsNullOrWhiteSpace(existing.FileName)
-                ? ((existing.DownloadUrl ?? "").Trim() + "|" + existing.FileName.Trim() + "|" + (existing.ArchivePassword ?? "").Trim()).ToLowerInvariant()
+                ? ((existing.Name ?? "").Trim() + "|" + (existing.VersionTag ?? "").Trim() + "|" + existing.FileName.Trim()).ToLowerInvariant()
                 : "";
             CancellationTokenSource checkSource = null;
             bool checking = false;
@@ -649,13 +649,13 @@ namespace ProjectOLDR.Wpf
                     setExeStatus("", "TextMute");
                     return true;
                 }
-                if (url.Value.Trim().Length == 0)
+                if (name.Value.Trim().Length == 0)
                 {
-                    setExeStatus("Enter the download URL first.", "Danger");
+                    setExeStatus("Enter the version name first.", "Danger");
                     return false;
                 }
 
-                string key = (url.Value.Trim() + "|" + exe + "|" + archivePassword.Value.Trim()).ToLowerInvariant();
+                string key = (name.Value.Trim() + "|" + tag.Value.Trim() + "|" + exe).ToLowerInvariant();
                 if (key == verifiedKey) return true;
                 if (checking) return false;
 
@@ -664,11 +664,11 @@ namespace ProjectOLDR.Wpf
                 save.IsEnabled = false;
                 checkSource = new CancellationTokenSource();
                 IProgress<string> progress = new Progress<string>(text => setExeStatus(text, "Warn"));
-                setExeStatus("Checking the download...", "Warn");
+                setExeStatus("Checking local folder...", "Warn");
 
                 try
                 {
-                    ExeCheckResult check = await ExeVerifier.VerifyAsync(url.Value.Trim(), exe, archivePassword.Value.Trim(), progress, checkSource.Token);
+                    ExeCheckResult check = await ExeVerifier.VerifyAsync(name.Value.Trim(), tag.Value.Trim(), exe, progress, checkSource.Token);
                     if (check.Ok)
                     {
                         verifiedKey = key;
@@ -684,7 +684,7 @@ namespace ProjectOLDR.Wpf
                 }
                 catch (Exception ex)
                 {
-                    setExeStatus("Could not check the download: " + ex.Message, "Danger");
+                    setExeStatus("Could not check the local folder: " + ex.Message, "Danger");
                     return false;
                 }
                 finally
