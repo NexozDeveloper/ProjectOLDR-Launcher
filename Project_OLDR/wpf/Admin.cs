@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -535,9 +536,22 @@ namespace ProjectOLDR.Wpf
             url.Value = draft.DownloadUrl ?? "";
             form.Children.Add(AdminUi.Labeled("DOWNLOAD URL", url));
 
-            Field fileName = new Field("folder", "File name, optional");
+            Field fileName = new Field("folder", "Game .exe name, for example Game.exe");
             fileName.Value = draft.FileName ?? "";
-            form.Children.Add(AdminUi.Labeled("FILE NAME", fileName));
+            fileName.Limit(100);
+            TextBlock exeHint = Ui.Text("The .exe that starts the game. It is checked inside the download before saving. Leave it empty to let the launcher pick the .exe itself.", 12, FontWeights.Normal, "TextMute");
+            exeHint.TextWrapping = TextWrapping.Wrap;
+            exeHint.Margin = new Thickness(2, 8, 0, 0);
+            TextBlock exeStatus = Ui.Text("", 12.5, FontWeights.Medium, "TextMute");
+            exeStatus.TextWrapping = TextWrapping.Wrap;
+            exeStatus.Margin = new Thickness(2, 8, 0, 0);
+            FxButton verifyExe = new FxButton("Verify .exe", "check", BtnKind.Secondary, 38, null, 15) { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            StackPanel exeBlock = new StackPanel();
+            exeBlock.Children.Add(fileName);
+            exeBlock.Children.Add(exeHint);
+            exeBlock.Children.Add(verifyExe);
+            exeBlock.Children.Add(exeStatus);
+            form.Children.Add(AdminUi.Labeled("EXECUTABLE NAME (.EXE)", exeBlock));
 
             Field archivePassword = new Field("lock", "Archive password, optional");
             archivePassword.Value = draft.ArchivePassword ?? "";
@@ -609,12 +623,96 @@ namespace ProjectOLDR.Wpf
             Grid.SetRow(buttons, 2);
             layout.Children.Add(buttons);
 
-            cancel.Click += b => modalHost.Children.Remove(overlay);
+            string verifiedKey = existing != null && !string.IsNullOrWhiteSpace(existing.FileName)
+                ? ((existing.DownloadUrl ?? "").Trim() + "|" + existing.FileName.Trim() + "|" + (existing.ArchivePassword ?? "").Trim()).ToLowerInvariant()
+                : "";
+            CancellationTokenSource checkSource = null;
+            bool checking = false;
+
+            Action<string, string> setExeStatus = (text, key) =>
+            {
+                exeStatus.Text = text;
+                Ui.Tint(exeStatus, key);
+            };
+
+            Func<Task<bool>> runCheck = async () =>
+            {
+                string exe = fileName.Value.Trim();
+                string problem = ExeVerifier.ValidateName(exe);
+                if (problem != null)
+                {
+                    setExeStatus(problem, "Danger");
+                    return false;
+                }
+                if (exe.Length == 0)
+                {
+                    setExeStatus("", "TextMute");
+                    return true;
+                }
+                if (url.Value.Trim().Length == 0)
+                {
+                    setExeStatus("Enter the download URL first.", "Danger");
+                    return false;
+                }
+
+                string key = (url.Value.Trim() + "|" + exe + "|" + archivePassword.Value.Trim()).ToLowerInvariant();
+                if (key == verifiedKey) return true;
+                if (checking) return false;
+
+                checking = true;
+                verifyExe.IsEnabled = false;
+                save.IsEnabled = false;
+                checkSource = new CancellationTokenSource();
+                IProgress<string> progress = new Progress<string>(text => setExeStatus(text, "Warn"));
+                setExeStatus("Checking the download...", "Warn");
+
+                try
+                {
+                    ExeCheckResult check = await ExeVerifier.VerifyAsync(url.Value.Trim(), exe, archivePassword.Value.Trim(), progress, checkSource.Token);
+                    if (check.Ok)
+                    {
+                        verifiedKey = key;
+                        setExeStatus(check.Message, "Success");
+                        return true;
+                    }
+                    setExeStatus(check.Message, "Danger");
+                    return false;
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    setExeStatus("Could not check the download: " + ex.Message, "Danger");
+                    return false;
+                }
+                finally
+                {
+                    checking = false;
+                    verifyExe.IsEnabled = true;
+                    save.IsEnabled = true;
+                }
+            };
+
+            verifyExe.Click += async b => await runCheck();
+            cancel.Click += b =>
+            {
+                if (checkSource != null) checkSource.Cancel();
+                modalHost.Children.Remove(overlay);
+            };
             save.Click += async b =>
             {
                 if (name.Value.Trim().Length == 0 || url.Value.Trim().Length == 0)
                 {
                     Toasts.Show("Name and download URL are required.", false);
+                    Fx.Shake(card);
+                    return;
+                }
+
+                if (!await runCheck())
+                {
+                    Toasts.Show("Fix the executable name before saving.", false);
                     Fx.Shake(card);
                     return;
                 }
