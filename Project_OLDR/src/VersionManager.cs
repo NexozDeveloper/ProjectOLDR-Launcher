@@ -44,7 +44,10 @@ namespace ProjectOLDR
 
         public static string VersionFolder(GameVersion version)
         {
-            return Path.Combine(RootFolder, version.Slug);
+            string exact = Path.Combine(RootFolder, version.Slug);
+            if (Directory.Exists(exact)) return exact;
+            string matched = ExeVerifier.ResolveLocalVersionFolder(version.Name, version.VersionTag);
+            return string.IsNullOrEmpty(matched) ? exact : matched;
         }
 
         public static InstalledVersionInfo ReadInstalledInfo(GameVersion version)
@@ -114,6 +117,12 @@ namespace ProjectOLDR
 
         public static string FindExecutable(GameVersion version, string quality)
         {
+            if (!string.IsNullOrWhiteSpace(version.FileName))
+            {
+                string configured = FindExecutableInFolder(VersionFolder(version), version, false);
+                if (!string.IsNullOrEmpty(configured)) return configured;
+            }
+
             string executable = FindQualityExecutable(version, quality);
             return string.IsNullOrEmpty(executable) ? FindExecutable(version) : executable;
         }
@@ -121,6 +130,14 @@ namespace ProjectOLDR
         private static string FindExecutableInFolder(string folder, GameVersion version, bool useInstalledInfo)
         {
             if (!Directory.Exists(folder)) return "";
+
+            if (!string.IsNullOrWhiteSpace(version.FileName))
+            {
+                string wanted = Path.GetFileName(version.FileName.Trim());
+                string named = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                    .FirstOrDefault(f => string.Equals(Path.GetFileName(f), wanted, StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(named)) return named;
+            }
 
             if (useInstalledInfo)
             {
@@ -131,13 +148,6 @@ namespace ProjectOLDR
                     string exact = Path.IsPathRooted(relative) ? relative : Path.Combine(folder, relative);
                     if (File.Exists(exact)) return exact;
                 }
-            }
-
-            if (!string.IsNullOrWhiteSpace(version.FileName))
-            {
-                string named = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
-                    .FirstOrDefault(f => string.Equals(Path.GetFileName(f), Path.GetFileName(version.FileName), StringComparison.OrdinalIgnoreCase));
-                if (!string.IsNullOrEmpty(named)) return named;
             }
 
             List<string> candidates = Directory.GetFiles(folder, "*.exe", SearchOption.AllDirectories)
@@ -181,7 +191,7 @@ namespace ProjectOLDR
 
         public static async Task InstallAsync(GameVersion version, IProgress<int> progress, CancellationToken token)
         {
-            string folder = VersionFolder(version);
+            string folder = Path.Combine(RootFolder, version.Slug);
             Directory.CreateDirectory(RootFolder);
 
             string downloadUrl = NormalizeDownloadUrl(version.DownloadUrl);
@@ -257,7 +267,7 @@ namespace ProjectOLDR
                     }
                 }
 
-                string executable = FindExecutable(version);
+                string executable = FindExecutableInFolder(folder, version, false);
                 if (string.IsNullOrEmpty(executable))
                 {
                     throw new Exception("No executable was found in the downloaded files.");
