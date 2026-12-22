@@ -155,7 +155,7 @@ namespace ProjectOLDR
             return !string.IsNullOrEmpty(exe) && File.Exists(exe);
         }
 
-        private static string NormalizeDownloadUrl(string raw)
+        internal static string NormalizeDownloadUrl(string raw)
         {
             string url = (raw ?? "").Trim();
             if (url.Length == 0) throw new Exception("This version has no download URL.");
@@ -245,6 +245,18 @@ namespace ProjectOLDR
                 }
 
                 token.ThrowIfCancellationRequested();
+
+                string required = string.IsNullOrWhiteSpace(version.FileName) ? "" : Path.GetFileName(version.FileName.Trim());
+                if (required.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool present = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                        .Any(f => string.Equals(Path.GetFileName(f), required, StringComparison.OrdinalIgnoreCase));
+                    if (!present)
+                    {
+                        throw new Exception("The game executable '" + required + "' was not found in the downloaded files.");
+                    }
+                }
+
                 string executable = FindExecutable(version);
                 if (string.IsNullOrEmpty(executable))
                 {
@@ -316,7 +328,7 @@ namespace ProjectOLDR
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
 
-        private static string GetExtension(string url)
+        internal static string GetExtension(string url)
         {
             try
             {
@@ -390,7 +402,7 @@ namespace ProjectOLDR
             }
         }
 
-        private static string LocateArchiver(out bool isSevenZip)
+        internal static string LocateArchiver(out bool isSevenZip)
         {
             string[] sevenZip = new string[]
             {
